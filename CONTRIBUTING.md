@@ -56,6 +56,8 @@ python3 -m pytest -q tests/test_devices.py tests/test_regression_resilience.py t
 
 GitHub Actions runs these six modules on current HA/Python using `requirements.txt`, and separately on the historic HA minimum using `requirements-compat.txt`. The maintained suite uses a minimal real-HA fixture with a mocked cloud client; no external HA test harness is required. Older blueprint test modules still reference APIs that this integration does not expose; running the entire `tests/` directory is not the supported regression command.
 
+For changes confined to the documented root-level Markdown allowlist, CI keeps HACS, Hassfest and the dependency audit active while skipping Ruff and the regression matrix. The complete checks run whenever code, dependencies, packaging or workflows change. See [AGENTS.md](AGENTS.md) for contributor guidance.
+
 The minimum version in `hacs.json` is an installation requirement. Before raising it, check the APIs and dependencies actually used. Before claiming compatibility, distinguish automated tests from real-installation observations; the current evidence is documented in the README.
 
 Run the repository's lint check with:
