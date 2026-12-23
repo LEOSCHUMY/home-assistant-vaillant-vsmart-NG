@@ -115,6 +115,7 @@ async def test_download_reads_settings_once(monkeypatch):
     assert second["optional_reads"]["cached"] is True
     reports = first["optional_reads"]["results"]
     assert reports["detailed_homesdata"]["fields"] == {"homes.modules.heating_curve_slope": ["integer"]}
+    assert reports["detailed_homesdata"]["values"] == {"homes.modules.heating_curve_slope": [12]}
     assert reports["getconfigs"]["values"] == {"home.modules.dhw_control": ["water_tank"]}
     assert reports["getreadonlydevicestate"]["values"] == {"data.modules.ebus_error": [True]}
     assert [call.args[0] for call in post.await_args_list] == [
@@ -215,3 +216,44 @@ async def test_vsmart_and_unknown_clients_never_use_migo_fallback():
     assert post.await_count == 3
     assert report["optional_reads"]["results"]["getconfigs"]["status"] == "http_405"
     get.assert_not_awaited()
+
+
+def test_advanced_settings_raw_samples():
+    """Keep raw configuration codes, zero and false without guessing units."""
+    from custom_components.vaillant_vsmart_ng.field_inventory import _summarize
+
+    settings = {
+        "heating_curve_slope": 12, "pid_algo_period": 2, "simple_heating_algo_deadband": 0,
+        "therm_heating_algorithm": "pid_algo", "dhw_always_on": False,
+        "dhw_setpoint_temperature": 45, "dhw_temperature_min": 35, "dhw_temperature_max": 65,
+    }
+    report = _summarize({"homes": [{"therm_heating_type": "radiator", "modules": [settings]}]})
+    assert report["values"] == {
+        "homes.therm_heating_type": ["radiator"],
+        **{"homes.modules." + key: [value] for key, value in settings.items()},
+    }
+
+
+def test_advanced_settings_privacy():
+    """Mask unknown strings and reject mismatched or non-finite values."""
+    from custom_components.vaillant_vsmart_ng.field_inventory import _summarize
+
+    report = _summarize({"therm_heating_algorithm": "private", "therm_heating_type": "private",
+                         "pid_algo_period": True, "dhw_always_on": 1, "boiler_status": "private",
+                         "heating_curve_slope": float("inf"), "humidity": {"id": "private"}})
+    assert report["values"] == {"therm_heating_algorithm": ["unrecognized"],
+                                "therm_heating_type": ["unrecognized"]}
+    assert "private" not in repr(report)
+
+
+def test_boiler_status_tracks_latest_sample():
+    """Report each source separately, without retaining a previous firing state."""
+    client = InventoryClient(None, None)
+    for active in (True, False):
+        client._observe("syncapi/v1/homestatus", {"status": "ok", "body": {"home": {
+            "modules": [{"boiler_status": active}]}}})
+        client._observe("api/getthermostatsdata", {"status": "ok", "body": {"devices": [
+            {"modules": [{"boiler_status": active}]}]}})
+        values = client.selected_values()
+        assert values["homestatus"]["home.modules.boiler_status"] == [active]
+        assert values["getthermostatsdata"]["devices.modules.boiler_status"] == [active]

@@ -36,9 +36,17 @@ _TYPES = {bool: "boolean", int: "integer", float: "number", str: "string",
 _NUMBERS = frozenset("""
     water_pressure wifi_strength rf_strength firmware_revision firmware battery_percent
     wifi_status rf_status measure_offset_NAVaillant_temperature heating_power_request
+    heating_curve heating_curve_slope pid_algo_period simple_heating_algo_deadband
+    high_deadband dhw_setpoint_temperature dhw_temperature_min dhw_temperature_max
+    therm_setpoint_default_duration humidity
 """.split())
-_FLAGS = {"anticipation", "ebus_error", "maintenance", "internal_error", "water_pressure_low"}
+_FLAGS = {
+    "anticipation", "ebus_error", "maintenance", "internal_error", "water_pressure_low",
+    "boiler_status", "dhw_always_on",
+}
 _ENUMS = {
+    "therm_heating_type": {"radiator", "subfloor", "unknown"},
+    "therm_heating_algorithm": {"simple_algo", "pid_algo"},
     "battery_state": {"full", "high", "medium", "low", "very_low", "critical", "max", "poor"},
     "dhw_control": {"water_tank", "instantaneous"},
 }
@@ -67,7 +75,7 @@ def _safe_value(key, value):
 
 
 def _collect(node, path, result, values, depth=0):
-    """Only traverse known containers and emit fixed labels, never payload values."""
+    """Only traverse known containers and emit fixed labels and filtered samples."""
     if depth > 10:
         return
     if isinstance(node, list):
