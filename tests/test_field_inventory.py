@@ -148,3 +148,70 @@ async def test_failed_reads_and_rate_limit():
             "detailed_homesdata": {"status": status}}
         assert (await client.async_optional_reads(["home"]))["cached"]
         assert post.await_count == 1
+
+
+async def test_migo_request_scope(monkeypatch):
+    """Match the MiGo base read while preserving other clients and commands."""
+    post = AsyncMock(return_value={"status": "ok", "body": {"homes": []}})
+    monkeypatch.setattr(ThermostatClient, "_post", post)
+    for client_id, app in [
+        ("na_client_android_sdbg", "app_thermostat_sdbg"),
+        ("na_client_android_vaillant", "app_thermostat_vaillant"),
+        ("unknown_sdbg", "app_thermostat_vaillant"),
+    ]:
+        client = InventoryClient(None, None, client_id=client_id)
+        await client.async_get_homes_data()
+        assert post.await_args.kwargs["json"] == {
+            "app_type": app, "app_identifier": app, "sync_measurements": True}
+        await client._async_get_home_status_response("home")
+        assert post.await_args.kwargs["json"]["app_type"] == "app_thermostat_vaillant"
+        await client._post("api/sethomedata", json={"unchanged": True})
+        assert post.await_args.kwargs["json"] == {"unchanged": True}
+    assert post.await_count == 9
+
+
+async def test_migo_download_and_sync_fallback():
+    """Only MiGo sync reads can retry as GET, within the same diagnostic batch."""
+    post = AsyncMock(side_effect=[_reply({}, 405) for _ in range(3)])
+    get = AsyncMock(side_effect=[
+        _reply({"body": {"home": {"id": "private", "modules": [{"dhw_always_on": True}]}}}),
+        _reply({"body": {"modules": [{"id": "private", "water_pressure": 1.3}]}})])
+    client = InventoryClient(SimpleNamespace(post=post, get=get), None,
+                             client_id="na_client_android_sdbg")
+    client._observe("syncapi/v1/homestatus", {"status": "ok", "body": {
+        "home": {"rooms": [{"heating_power_request": 0, "humidity": 60}]}}})
+    entry = SimpleNamespace(entry_id="entry", data={"client_id": "na_client_android_sdbg"})
+    data = SimpleNamespace(client=client, homes={"private": object()})
+    hass = SimpleNamespace(data={DOMAIN: {"entry": SimpleNamespace(data=data)}})
+    report = await async_get_config_entry_diagnostics(hass, entry)
+    assert set(report) == {"field_inventory", "selected_values", "optional_reads"}
+    assert report["selected_values"]["homestatus"]["home.rooms.heating_power_request"] == [0]
+    assert report["field_inventory"]["homestatus"]["home.rooms.humidity"] == ["integer"]
+    assert "private" not in repr(report)
+    reads = report["optional_reads"]["results"]
+    assert reads["detailed_homesdata"] == {"status": "http_405"}
+    assert reads["getconfigs"]["fields"] == {"home.modules.dhw_always_on": ["boolean"]}
+    assert reads["getreadonlydevicestate"]["values"] == {"modules.water_pressure": [1.3]}
+    assert post.await_count == 3
+    assert [call.kwargs["params"] for call in get.await_args_list] == [{"home_id": "private"}, {}]
+    assert all(call.kwargs["follow_redirects"] is False for call in get.await_args_list)
+    assert (await async_get_config_entry_diagnostics(hass, entry))["optional_reads"]["cached"]
+    assert get.await_count == 2
+
+
+async def test_vsmart_and_unknown_clients_never_use_migo_fallback():
+    """A 405 stays a 405 on Vaillant and unknown IDs get no optional reads."""
+    post = AsyncMock(return_value=_reply({}, 405))
+    get = AsyncMock()
+    client = InventoryClient(SimpleNamespace(post=post, get=get), None,
+                             client_id="na_client_android_vaillant")
+    data = SimpleNamespace(client=client, homes={"home": object()})
+    hass = SimpleNamespace(data={DOMAIN: {"entry": SimpleNamespace(data=data)}})
+    entry = SimpleNamespace(entry_id="entry", data={"client_id": "unknown_sdbg"})
+    assert await async_get_config_entry_diagnostics(hass, entry) == {"field_inventory": {}}
+    post.assert_not_awaited()
+    entry.data["client_id"] = "na_client_android_vaillant"
+    report = await async_get_config_entry_diagnostics(hass, entry)
+    assert post.await_count == 3
+    assert report["optional_reads"]["results"]["getconfigs"]["status"] == "http_405"
+    get.assert_not_awaited()

@@ -1,4 +1,4 @@
-"""Read-only inventory of selected response fields for the vSMART field trial."""
+"""Read-only inventory of selected response fields for the vSMART and MiGo field trial."""
 
 import asyncio
 from copy import deepcopy
@@ -7,6 +7,9 @@ from time import monotonic
 
 from vaillant_netatmo_api_ng import ThermostatClient
 
+_MIGO_ID = "na_client_android_sdbg"
+DIAGNOSTIC_CLIENTS = ("na_client_android_vaillant", _MIGO_ID)
+_MIGO_APP = "app_thermostat_sdbg"
 _ENDPOINTS = {
     "api/homesdata": "homesdata",
     "syncapi/v1/homestatus": "homestatus",
@@ -98,9 +101,10 @@ def _summarize(body):
 class InventoryClient(ThermostatClient):
     """Observe ordinary polling and allow bounded diagnostics on demand."""
 
-    def __init__(self, client, token_store):
+    def __init__(self, client, token_store, *, client_id=None):
         """Keep sanitized samples and a per-entry cooldown in memory."""
         super().__init__(client, token_store)
+        self._migo = client_id == _MIGO_ID
         self._fields = {}
         self._values = {}
         self._next_read = 0.0
@@ -119,6 +123,10 @@ class InventoryClient(ThermostatClient):
 
     async def _post(self, path, data=None, json=None):
         """Observe homesdata and homestatus during ordinary polling."""
+        # Match #49 on base homesdata only. Preserve the library defaults
+        # for homestatus, legacy reads and every control request.
+        if self._migo and path == "api/homesdata" and isinstance(json, dict):
+            json = {**json, "app_type": _MIGO_APP, "app_identifier": _MIGO_APP}
         response = await super()._post(path, data=data, json=json)
         self._observe(path, response)
         return response
@@ -167,6 +175,13 @@ class InventoryClient(ThermostatClient):
                     "https://app.netatmo.net/" + _READS[name], json=params,
                     auth=self._auth, timeout=5, follow_redirects=False,
                 )
+                # As in #49, only the two MiGo sync reads support GET on 405.
+                if self._migo and response.status_code == 405 and name != "detailed_homesdata":
+                    response = await self._client.get(
+                        "https://app.netatmo.net/" + _READS[name], params=params,
+                        headers={"content-type": "application/json"}, auth=self._auth,
+                        timeout=5, follow_redirects=False,
+                    )
             if response.status_code != 200:
                 return {"status": f"http_{response.status_code}"}
             payload = response.json()

@@ -53,6 +53,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     client = InventoryClient(
         get_async_client(hass),
         TokenStore(client_id, client_secret, token, handle_token_update),
+        client_id=client_id,
     )
 
     coordinator = VaillantCoordinator(hass, client)
