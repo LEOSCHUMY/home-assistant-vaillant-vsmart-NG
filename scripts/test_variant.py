@@ -19,6 +19,7 @@ TESTS = (
     "test_boiler_status.py",
     "test_home_targeting.py",
     "test_room_setpoint.py",
+    "test_field_inventory.py",
 )
 
 
