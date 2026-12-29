@@ -1,13 +1,14 @@
 # Changelog — Home Assistant Vaillant vSMART NG
 
-## Unreleased
+## 0.3.0-beta.1 — Shared vSMART and MiGo sensors
 
 - Add read-only sensors and binary sensors for vSMART and MiGo: water pressure, boiler and eBus errors, reachability, room temperature and boiler status, battery state, heating power request, room humidity, signal strength and firmware. Each one is created only once the API reports its field, also after setup and without a reload. See [docs/MIGO.md](docs/MIGO.md).
 - MiGo accounts also get the boiler mode, Away and scheduled hot water.
 - These entities add no cloud requests.
-- Use `vaillant-netatmo-api-ng==0.6.0` for both domains. Commands are no longer sent again after a timeout or a server error, because the cloud may already have applied them. The next refresh shows the actual state.
+- Use `vaillant-netatmo-api-ng==0.6.0` for both domains. After a read or write timeout or HTTP 5xx, check the device state before repeating a command. The cloud may already have applied it.
 - MiGo accounts send the MiGo app identifier with `homesdata`. vSMART requests are unchanged.
 - Existing entities keep their IDs, sources and behavior.
+- Thanks to [@FabioCamin8](https://github.com/FabioCamin8) for [#49](https://github.com/LEOSCHUMY/home-assistant-vaillant-vsmart-NG/pull/49) and the shared API client.
 
 ## 0.2.3 — Boiler operating modes
 

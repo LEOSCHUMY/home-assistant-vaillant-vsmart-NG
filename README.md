@@ -24,7 +24,8 @@ It uses the Vaillant cloud's `homestatus` endpoint to improve the synchronizatio
 | Climate | Room temperature, target temperature, heating status and thermostat controls |
 | Number | Default setpoint duration |
 | Select | Active heating schedule |
-| Sensor | Battery status and boiler energy/duration measurements |
+| Sensor | Battery, energy, duration, water pressure, room temperature and other reported measurements |
+| Binary sensor | Boiler status, fault indicators and connectivity when reported |
 | Switch | Heating schedules and hot water boost |
 | Water heater | Domestic hot water monitoring and control |
 
@@ -49,7 +50,7 @@ Use `water_heater.set_operation_mode` on the **water heater** entity to change t
 
 The climate entity's `auto` and `heat` settings control the room schedule and manual setpoint separately. Changing the boiler mode can interrupt space heating. Check the result in the official app and allow time for the next poll. If the boiler reports no usable thermostat ID or multiple distinct thermostat IDs, the integration raises an error before sending a command.
 
-### Sensors for reported fields
+### Sensors for reported fields (0.3.0-beta.1)
 
 These read-only entities are created only when the account's API responses contain their
 field, for vSMART and MiGo alike. They need no additional cloud requests.
