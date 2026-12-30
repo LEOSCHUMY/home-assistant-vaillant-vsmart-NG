@@ -2,7 +2,7 @@
     "config": {
         "step": {
             "user": {
-                "description": "Više informacija o postavkama komponente možete pronaći na [stranicama zajednice](https://community.home-assistant.io/t/added-support-for-vaillant-thermostat-how-to-integrate-in-official-release/31858), uključujući i način na koji možete saznati ID i tajni kod klijenta.",
+                "description": "Povežite svoj termostat Vaillant vSMART ili Saunier Duval MiGo. Više informacija o postavkama komponente možete pronaći na [stranicama zajednice](https://community.home-assistant.io/t/added-support-for-vaillant-thermostat-how-to-integrate-in-official-release/31858), uključujući i način na koji možete saznati ID i tajni kod klijenta.",
                 "data": {
                     "client_id": "ID klijenta",
                     "client_secret": "Tajni kod klijenta",

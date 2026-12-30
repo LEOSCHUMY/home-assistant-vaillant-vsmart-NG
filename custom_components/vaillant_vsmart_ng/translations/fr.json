@@ -2,7 +2,7 @@
     "config": {
         "step": {
             "user": {
-                "description": "Si vous configurez ce composant pour la première fois et avez besoin d'aide, veuillez consulter la [page de la communauté](https://community.home-assistant.io/t/added-support-for-vaillant-thermostat-how-to-integrate-in-official-release/31858). Vous y trouverez comment extraire l'Identification et la Clé secréte du client.",
+                "description": "Connectez votre thermostat Vaillant vSMART ou Saunier Duval MiGo. Si vous configurez ce composant pour la première fois et avez besoin d'aide, veuillez consulter la [page de la communauté](https://community.home-assistant.io/t/added-support-for-vaillant-thermostat-how-to-integrate-in-official-release/31858). Vous y trouverez comment extraire l'Identification et la Clé secréte du client.",
                 "data": {
                     "client_id": "Identification du client",
                     "client_secret": "Clé secrète du client",

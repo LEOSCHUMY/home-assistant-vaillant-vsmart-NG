@@ -2,7 +2,7 @@
     "config": {
         "step": {
             "user": {
-                "description": "Jeśli konfigurujesz komponent po raz pierwszy i potrzebujesz wskazówek, sprawdź [stronę społeczności](https://community.home-assistant.io/t/added-support-for-vaillant-thermostat-how-to-integrate-in-official-release/31858). Tam dowiesz się, jak wydobyć identyfikator klienta i sekretny klucz klienta.",
+                "description": "Podłącz termostat Vaillant vSMART lub Saunier Duval MiGo. Jeśli konfigurujesz komponent po raz pierwszy i potrzebujesz wskazówek, sprawdź [stronę społeczności](https://community.home-assistant.io/t/added-support-for-vaillant-thermostat-how-to-integrate-in-official-release/31858). Tam dowiesz się, jak wydobyć identyfikator klienta i sekretny klucz klienta.",
                 "data": {
                     "client_id": "ID klienta",
                     "client_secret": "Sekretny klucz klienta",
