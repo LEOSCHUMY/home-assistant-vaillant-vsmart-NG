@@ -184,6 +184,11 @@ def sleeps(monkeypatch):
         recorded.append(delay)
         await real_sleep(0)
 
+    async def debounce(delay):
+        assert delay == 2
+        await real_sleep(0)
+
+    monkeypatch.setattr(number, "sleep", debounce)
     monkeypatch.setattr(entity_module.asyncio, "sleep", fake_sleep)
     return recorded
 
@@ -547,6 +552,18 @@ async def test_failed_read_back_keeps_the_last_value(start, sleeps):
     assert cloud.paths() == ["sethomedata", "homesdata"]
 
 
+async def test_offset_burst_sends_only_last_value(start):
+    """Three clicks within the quiet period produce one confirmed write."""
+
+    cloud = Cloud()
+    setup = await start(cloud)
+    entity = setup.entities["room-a_temperature_offset"]
+    await asyncio.gather(*(entity.async_set_native_value(v) for v in (0.1, 0.2, 0.3)))
+    assert [data["offset"] for _, data in cloud.writes()] == [0.3]
+    assert cloud.paths() == ["setroommeasureoffset", "homesdata"]
+    assert entity.native_value == 0.3
+
+
 async def test_concurrent_changes_are_checked_one_at_a_time(start):
     """The second value is sent after the first one was confirmed."""
 
@@ -555,15 +572,17 @@ async def test_concurrent_changes_are_checked_one_at_a_time(start):
     setup = await start(cloud)
     entity = setup.entities["room-a_temperature_offset"]
 
+    other = setup.entities["room-b_temperature_offset"]
     await asyncio.gather(
-        entity.async_set_native_value(0.5), entity.async_set_native_value(1)
+        entity.async_set_native_value(0.5), other.async_set_native_value(1)
     )
     assert [data["offset"] for _, data in cloud.writes()] == [0.5, 1]
     assert cloud.paths() == [
         "setroommeasureoffset", "homesdata", "homesdata",
         "setroommeasureoffset", "homesdata",
     ]
-    assert entity.native_value == 1
+    assert entity.native_value == 0.5
+    assert other.native_value == 1
 
 
 async def test_running_refresh_does_not_bring_back_the_old_value(start, monkeypatch):
