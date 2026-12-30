@@ -1,19 +1,30 @@
-# Vaillant vSMART NG (Next-Gen) for Home Assistant
+# Vaillant vSMART & Saunier Duval MiGo NG
+
+### Next-generation integration for Home Assistant
 
 [![GitHub Release](https://img.shields.io/github/v/release/LEOSCHUMY/home-assistant-vaillant-vsmart-NG?style=for-the-badge)](https://github.com/LEOSCHUMY/home-assistant-vaillant-vsmart-NG/releases)
 [![License](https://img.shields.io/github/license/LEOSCHUMY/home-assistant-vaillant-vsmart-NG?style=for-the-badge)](LICENSE)
 [![Support development on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20development-FF5E5B?logo=ko-fi&logoColor=white&style=for-the-badge)](https://ko-fi.com/LEOSCHUMY)
 
+[![Vaillant vSMART](https://img.shields.io/badge/Vaillant-vSMART-007D71?style=for-the-badge)](#configuration)
+[![Saunier Duval MiGo](https://img.shields.io/badge/Saunier_Duval-MiGo-B71C36?style=for-the-badge)](docs/MIGO.md)
+
+Connect your **Vaillant vSMART** or **Saunier Duval MiGo** thermostat to Home Assistant.
+Manage heating schedules and hot water, track energy use and check boiler diagnostics.
+Available controls and sensors depend on your installation and the fields your account reports.
+
+[Installation](#installation) · [Configuration](#configuration) · [MiGo support](docs/MIGO.md)
+
 > [!IMPORTANT]
 > **Breaking domain change from 0.2.0**
 >
-> Vaillant vSMART NG uses the `vaillant_vsmart_ng` integration domain from version 0.2.0 onwards.
+> Vaillant vSMART & MiGo NG uses the `vaillant_vsmart_ng` integration domain from version 0.2.0 onwards.
 >
 > Users of previous NG versions who wish to retain their existing configuration, entity IDs and history should refer to the [manual compatibility distribution](https://github.com/LEOSCHUMY/home-assistant-vaillant-vsmart-NG-manual).
 
 > **Unofficial and independent:** this project is not affiliated with, authorized, sponsored or endorsed by Vaillant or Netatmo. It is a community-maintained integration distributed under the MIT License.
 
-**Vaillant vSMART NG (Next-Gen)** is a Home Assistant integration for compatible Vaillant vSMART heating systems, based on the original integration by Mislav Mandarić.
+This community project builds on the original integration by Mislav Mandarić.
 
 It uses the Vaillant cloud's `homestatus` endpoint to improve the synchronization of room temperature, target temperature, operating mode and heating activity, with a legacy fallback when needed.
 
@@ -81,16 +92,16 @@ or when the cloud does not provide a usable deadline.
 
 ### HACS / Marketplace — recommended
 
-Vaillant vSMART NG is available in the HACS default catalog.
+Vaillant vSMART & MiGo NG is available in the HACS default catalog.
 
-[![Open Vaillant vSMART NG in HACS or Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=LEOSCHUMY&repository=home-assistant-vaillant-vsmart-NG&category=integration)
+[![Open Vaillant vSMART & MiGo NG in HACS or Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=LEOSCHUMY&repository=home-assistant-vaillant-vsmart-NG&category=integration)
 
 1. Open HACS or Marketplace.
-2. Search for **Vaillant vSMART NG**.
+2. Search for **vSMART** or **MiGo**. Earlier versions appear as **Vaillant vSMART NG**.
 3. Install the latest stable release.
 4. Restart Home Assistant.
 5. Go to **Settings → Devices & services → Add integration**.
-6. Select **Vaillant vSMART NG** and complete the configuration.
+6. Select **Vaillant vSMART & MiGo NG** and complete the configuration.
 
 ### Manual compatibility installation
 
@@ -125,7 +136,7 @@ Keep your credentials, client secrets and authentication tokens private.
 - Automated regression tests cover both minimum and current Home Assistant environments.
 - Both integration variants use the same [Next-Gen Python library](https://github.com/LEOSCHUMY/vaillant-netatmo-api-NG).
 
-A compatible account and internet connection are required. MiGo compatibility, manual upgrades and rollback have not been verified on real installations.
+A compatible account and internet connection are required. For MiGo account settings, see the [profile guide](docs/MIGO.md). Manual upgrades and rollback still need field verification.
 
 ## Documentation
 

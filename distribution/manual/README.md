@@ -1,4 +1,4 @@
-# Vaillant vSMART NG (Next-Gen) — manual compatibility distribution
+# Vaillant vSMART & Saunier Duval MiGo NG — manual compatibility distribution
 
 > [!IMPORTANT]
 > Install only a [published manual release](https://github.com/LEOSCHUMY/home-assistant-vaillant-vsmart-NG-manual/releases). The default branch may contain unreleased changes.
@@ -8,6 +8,8 @@ For new installations, use the **recommended [HACS/Marketplace version](https://
 This manual distribution retains domain `vaillant_vsmart`. It is intended for existing NG users who want to retain their configuration and entity identity, while receiving the same integration implementation as the recommended version. Preservation is intended, not guaranteed for every version or installation; the current compatible update to the new library has not been field-tested.
 
 This is an independent, unofficial project, not affiliated with, authorized, sponsored or endorsed by Vaillant or Netatmo. It builds on Mislav Mandarić's original integration and preserves the [MIT license](LICENSE) and attribution.
+
+See the [NG contributors](https://github.com/LEOSCHUMY/home-assistant-vaillant-vsmart-NG#contributors) and [MiGo guide](https://github.com/LEOSCHUMY/home-assistant-vaillant-vsmart-NG/blob/dev/docs/MIGO.md).
 
 ## One maintained implementation
 

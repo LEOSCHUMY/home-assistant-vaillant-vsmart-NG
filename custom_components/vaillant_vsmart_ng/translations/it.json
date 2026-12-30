@@ -2,7 +2,7 @@
     "config": {
         "step": {
             "user": {
-                "description": "Se stai configurando il componente per la prima volta e hai bisogno di indicazioni, consulta la [pagina community]({community_url}). Lì trovi come recuperare client ID e client secret.",
+                "description": "Collega il tuo termostato Vaillant vSMART o Saunier Duval MiGo. Se stai configurando il componente per la prima volta e hai bisogno di indicazioni, consulta la [pagina community]({community_url}). Lì trovi come recuperare client ID e client secret.",
                 "data": {
                     "client_id": "Client ID",
                     "client_secret": "Client secret",
