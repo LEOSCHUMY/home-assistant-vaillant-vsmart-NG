@@ -69,7 +69,10 @@ labels are translated in English and Italian. Automations still use the raw stat
 See [docs/MIGO.md](docs/MIGO.md) for the source of each value and when an entity is
 unavailable.
 
-### Heating anticipation and temperature offset
+### Heating anticipation and temperature offset (0.4.0-beta.1)
+
+This pre-release is for testing on vSMART and MiGo. Record the original values before
+testing and restore them afterwards. Please report results in [PR #55](https://github.com/LEOSCHUMY/home-assistant-vaillant-vsmart-NG/pull/55).
 
 These two settings are created when `homesdata` reports them, for vSMART and MiGo alike:
 

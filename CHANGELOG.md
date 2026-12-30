@@ -1,6 +1,6 @@
 # Changelog — Home Assistant Vaillant vSMART NG
 
-## Unreleased
+## 0.4.0-beta.1 — Heating anticipation and room temperature offset
 
 - Add a heating anticipation switch for each home and a temperature offset number in °C for each room, for vSMART and MiGo. Each one is created only once `homesdata` reports its field. Regular refreshes send no additional requests.
 - After a change, read the value back up to four times without sending the command again. The entity shows the new value only once the cloud reports it.
