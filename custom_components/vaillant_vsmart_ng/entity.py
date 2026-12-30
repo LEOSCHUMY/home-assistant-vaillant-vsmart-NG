@@ -64,19 +64,45 @@ _SAFE_DIAGNOSTICS = {
 }
 
 
-def _snapshot_problems(home, devices, snapshot: HomeStatus) -> tuple[str, ...]:
+def _snapshot_problems(
+    home, devices, snapshot: HomeStatus, supported: set[tuple[str, str]]
+) -> set[str]:
     """Compare only modules assigned to this home, without logging their IDs."""
     problems = _SAFE_DIAGNOSTICS.intersection(getattr(snapshot, "diagnostics", ()))
+    # Remember capabilities only, never previous sensor values.
+    def check(subject_id: str, field: str, valid: bool) -> None:
+        key = (subject_id, field)
+        if valid:
+            supported.add(key)
+        elif key in supported:
+            problems.add(f"missing_{field}")
+
     placed = {mid for room in home.rooms for mid in room.module_ids}
+    room_records = resolve_room_records([home], {home.id: snapshot})
     for device in devices:
         for module in device.modules:
             if getattr(module, "type", None) != "NAThermVaillant" or module.id not in placed:
                 continue
             if device.id not in snapshot.module_records:
                 problems.add("missing_gateway_record")
+            else:
+                gateway = snapshot.module_records[device.id]
+                check(device.id, "boiler_error", isinstance(gateway.get("boiler_error"), list))
+                check(device.id, "ebus_error", isinstance(gateway.get("ebus_error"), bool))
             if module.id not in snapshot.module_records:
                 problems.add("missing_thermostat_record")
-    return tuple(sorted(problems))
+                continue
+            thermostat = snapshot.module_records[module.id]
+            battery = thermostat.get("battery_state")
+            check(module.id, "battery_state", type(battery) is int or
+                  (isinstance(battery, str) and bool(battery)))
+            # Mirror the binary sensor's room fallback.
+            check(
+                module.id, "thermostat_reachability",
+                isinstance(thermostat.get("reachable"), bool)
+                or isinstance(room_records.get(module.id, {}).get("reachable"), bool),
+            )
+    return problems
 
 
 class VaillantData:
@@ -120,7 +146,8 @@ class VaillantCoordinator(DataUpdateCoordinator[VaillantData]):
     def __init__(self, hass: HomeAssistant, client: ThermostatClient) -> None:
         """Initialize."""
 
-        self._partial_status: dict[str, tuple[str, ...]] = {}
+        self._partial_status: dict[str, set[str]] = {}
+        self._supported_fields: dict[str, set[tuple[str, str]]] = {}
         super().__init__(
             hass,
             _LOGGER,
@@ -153,11 +180,14 @@ class VaillantCoordinator(DataUpdateCoordinator[VaillantData]):
                     continue
                 try:
                     snapshot = await self._client.async_get_home_status_snapshot(home.id)
-                    problems = _snapshot_problems(home, devices, snapshot)
+                    problems = _snapshot_problems(
+                        home, devices, snapshot, self._supported_fields.setdefault(home.id, set())
+                    )
                     if problems:
                         partial_status[home.id] = problems
-                        if self._partial_status.get(home.id) != problems:
-                            _LOGGER.warning("Vaillant homestatus partial: %s", ", ".join(problems))
+                        new = problems.difference(self._partial_status.get(home.id, ()))
+                        if new:
+                            _LOGGER.warning("Vaillant homestatus partial: %s", ", ".join(sorted(new)))
                     home_statuses[home.id] = snapshot
                     statuses_by_home[home.id] = snapshot.rooms
                     boiler_statuses_by_home[home.id] = snapshot.boiler_statuses

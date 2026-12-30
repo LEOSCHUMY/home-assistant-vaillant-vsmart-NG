@@ -40,8 +40,12 @@ their field is reported again.
 
 A rejected snapshot logs a fixed validation reason when known. A partial snapshot
 reports missing gateway or thermostat records by role. Newer clients can also report
-conflicting duplicates or malformed room data. Identical consecutive partial warnings
-are suppressed. These messages contain no payloads or account identifiers.
+conflicting duplicates or malformed room data. Within a coordinator session, valid fields establish support per home and device.
+If a record is present but a previously supported field is absent or invalid,
+the log reports `missing_boiler_error`, `missing_ebus_error`, `missing_battery_state`
+or `missing_thermostat_reachability`. A valid room flag still provides connectivity.
+A missing record produces only its role warning. Each category is logged once
+per home until it clears or the snapshot becomes unavailable. These messages contain no payloads or account identifiers.
 
 Check actual entity state transitions as well as history graphs. An unavailable
 fault sensor does not mean a fault was detected. No previous fault state is reused.

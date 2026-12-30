@@ -170,3 +170,62 @@ async def test_homestatus_validation_logs_only_safe_reasons(hass, caplog):
     assert "Missing home status body" in caplog.text
     assert "conflicting_module_records" in caplog.text
     assert "PRIVATE-ID" not in caplog.text
+
+
+async def test_partial_fields_learn_recover_and_warn_once_per_condition(hass, caplog):
+    """No stale readings, extra calls, or duplicate warnings as other fields change."""
+    homes, devices, statuses = topology()
+    client = MagicMock()
+    client.async_get_homes_data = AsyncMock(return_value=homes)
+    client.async_get_thermostats_data = AsyncMock(return_value=devices)
+    client.async_get_measure = AsyncMock(return_value=[])
+
+    def snapshot(gateway, thermostat, room=None):
+        return HomeStatus(statuses["home"], {}, {"room": room or {}}, {
+            "device": {"water_pressure": 1.4, "wifi_strength": 51, **gateway},
+            "thermostat": thermostat,
+        })
+
+    empty = snapshot({}, {})
+    valid = snapshot({"boiler_error": [], "ebus_error": False},
+                     {"battery_state": 0, "reachable": False})
+    fallback = snapshot({}, {"battery_state": "high"}, {"reachable": False})
+    invalid = snapshot({"boiler_error": "PRIVATE", "ebus_error": 0},
+                       {"battery_state": True, "reachable": 1})
+    client.async_get_home_status_snapshot = AsyncMock(
+        side_effect=[empty, valid, fallback, empty, invalid, valid, empty]
+    )
+    coordinator = VaillantCoordinator(hass, client)
+    for _ in range(2):
+        await coordinator._update_method()
+    assert "homestatus partial" not in caplog.text
+    result = await coordinator._update_method()
+    assert result.module_records["device"] == {"water_pressure": 1.4, "wifi_strength": 51}
+    assert "missing_thermostat_reachability" not in caplog.text
+    assert "missing_battery_state" not in caplog.text
+    for _ in range(4):
+        await coordinator._update_method()
+    for field in ("boiler_error", "ebus_error", "battery_state", "thermostat_reachability"):
+        assert caplog.text.count(f"missing_{field}") == 2
+    assert "PRIVATE" not in caplog.text
+    assert client.async_get_home_status_snapshot.await_count == 7
+
+
+def test_field_support_is_device_specific_and_missing_records_take_precedence():
+    """An unsupported device must not inherit another device's fields."""
+    from custom_components.vaillant_vsmart_ng.entity import _snapshot_problems
+
+    homes, devices, _ = topology()
+    home = homes[0]
+    seen = set()
+    full = HomeStatus({}, {}, {}, {"device": {"ebus_error": True},
+                                   "thermostat": {"battery_state": "high"}})
+    assert not _snapshot_problems(home, devices, full, seen)
+    assert _snapshot_problems(home, devices, HomeStatus({}, {}), seen) == {
+        "missing_gateway_record", "missing_thermostat_record",
+    }
+    devices[0].id = "other"
+    devices[0].modules[0].id = "second"
+    home.rooms[0].module_ids = ["second"]
+    other = HomeStatus({}, {}, {}, {"other": {}, "second": {}})
+    assert not _snapshot_problems(home, devices, other, seen)
