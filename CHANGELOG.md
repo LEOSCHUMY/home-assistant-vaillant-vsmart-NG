@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Report sanitized homestatus validation failures and missing gateway or thermostat records. Repeated identical partial snapshots are logged once per incident.
 - When the cloud rejects a command in an HTTP 200 response, show the error of that action, such as "Unable to set target temperature", instead of the library's exception.
 - Log failed commands with the exception type and HTTP status only. Raw responses and account IDs no longer appear in the log or in the error's traceback.
 

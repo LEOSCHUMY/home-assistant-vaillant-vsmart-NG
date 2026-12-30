@@ -125,3 +125,48 @@ def test_debug_log_contains_only_indices_and_readings(caplog):
     assert "selected=False" in caplog.text
     assert "module_id" not in caplog.text
     assert "thermostat'" not in caplog.text
+
+
+async def test_partial_status_reports_missing_modules_once_and_recovers(hass, caplog):
+    """Report partial data without leaking IDs or repeating a persistent warning."""
+    homes, devices, statuses = topology()
+    client = MagicMock()
+    client.async_get_homes_data = AsyncMock(return_value=homes)
+    client.async_get_thermostats_data = AsyncMock(return_value=devices)
+    client.async_get_measure = AsyncMock(return_value=[])
+    partial = HomeStatus(statuses["home"], {}, {}, {"thermostat": {}})
+    complete = HomeStatus(statuses["home"], {}, {}, {"device": {}, "thermostat": {}})
+    client.async_get_home_status_snapshot = AsyncMock(side_effect=[
+        partial, partial, complete, partial, HomeStatus({}, {}, {}, {"device": {}})
+    ])
+    coordinator = VaillantCoordinator(hass, client)
+    for _ in range(5):
+        result = await coordinator._update_method()
+    assert caplog.text.count("missing_gateway_record") == 2
+    assert caplog.text.count("missing_thermostat_record") == 1
+    assert result.module_records == {"device": {}}
+    assert client.async_get_home_status_snapshot.await_count == 5
+
+
+async def test_homestatus_validation_logs_only_safe_reasons(hass, caplog):
+    """Unknown reasons and diagnostic values never expose private data."""
+    from vaillant_netatmo_api_ng.homestatus import InvalidHomeStatusResponse
+
+    homes, devices, _ = topology()
+    client = MagicMock()
+    client.async_get_homes_data = AsyncMock(return_value=homes)
+    client.async_get_thermostats_data = AsyncMock(return_value=devices)
+    client.async_get_measure = AsyncMock(return_value=[])
+    client.async_get_home_status_snapshot = AsyncMock(side_effect=[
+        InvalidHomeStatusResponse("Missing home status body"),
+        InvalidHomeStatusResponse("PRIVATE-ID"), ValueError("PRIVATE-ID"),
+        SimpleNamespace(rooms={}, boiler_statuses={}, room_records={}, module_records={},
+                        diagnostics=("conflicting_module_records", "PRIVATE-ID")),
+    ])
+    coordinator = VaillantCoordinator(hass, client)
+    for _ in range(4):
+        result = await coordinator._update_method()
+        assert result.module_records == {}
+    assert "Missing home status body" in caplog.text
+    assert "conflicting_module_records" in caplog.text
+    assert "PRIVATE-ID" not in caplog.text

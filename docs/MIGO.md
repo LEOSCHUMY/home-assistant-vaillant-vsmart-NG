@@ -36,6 +36,16 @@ Each entity is created only once its own field has been reported with a valid va
 After a restart of Home Assistant the entities stay registered, and are unavailable until
 their field is reported again.
 
+## Diagnosing intermittent gaps
+
+A rejected snapshot logs a fixed validation reason when known. A partial snapshot
+reports missing gateway or thermostat records by role. Newer clients can also report
+conflicting duplicates or malformed room data. Identical consecutive partial warnings
+are suppressed. These messages contain no payloads or account identifiers.
+
+Check actual entity state transitions as well as history graphs. An unavailable
+fault sensor does not mean a fault was detected. No previous fault state is reused.
+
 ## Entities
 
 | Entity | Source | Notes |
