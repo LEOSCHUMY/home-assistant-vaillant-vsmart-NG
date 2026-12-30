@@ -120,6 +120,7 @@ class VaillantCoordinator(DataUpdateCoordinator[VaillantData]):
     def __init__(self, hass: HomeAssistant, client: ThermostatClient) -> None:
         """Initialize."""
 
+        self._partial_status: dict[str, tuple[str, ...]] = {}
         super().__init__(
             hass,
             _LOGGER,
@@ -129,7 +130,6 @@ class VaillantCoordinator(DataUpdateCoordinator[VaillantData]):
         )
 
         self._client = client
-        self._partial_status: dict[str, tuple[str, ...]] = {}
 
     async def _update_method(self) -> VaillantData:
         """Fetch data from API endpoint.
