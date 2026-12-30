@@ -1,6 +1,12 @@
 # Changelog — Home Assistant Vaillant vSMART NG
 
-## Unreleased
+## 0.4.0-beta.2 — Room temperature offset debounce
+
+- Wait two seconds after the last offset edit in each room before sending the final value. This reduces repeated requests when using the arrows in the number box. Please report any further HTTP 406 responses in #55.
+- Keep cloud confirmation, heating anticipation, entity IDs and library 0.7.1 unchanged.
+- Add regression coverage for rapid edits and independent rooms.
+
+## 0.4.0-beta.1 — Heating anticipation and room temperature offset
 
 - Add a heating anticipation switch for each home and a temperature offset number in °C for each room, for vSMART and MiGo. Each one is created only once `homesdata` reports its field. Regular refreshes send no additional requests.
 - After a change, read the value back up to four times without sending the command again. The entity shows the new value only once the cloud reports it.
