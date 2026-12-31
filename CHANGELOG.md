@@ -1,6 +1,6 @@
 # Changelog — Vaillant vSMART & MiGo NG
 
-## Unreleased
+## 0.4.1-beta.1 — Partial home status diagnostics
 
 - Use `vaillant-netatmo-api-ng==0.7.2` to retain valid readings from partial home status responses and identify conflicting module reachability.
 - Report missing records and previously observed fields without logging identifiers or payloads. Suppress repeated warnings for the same ongoing partial condition.

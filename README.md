@@ -28,6 +28,18 @@ This community project builds on the original integration by Mislav Mandarić.
 
 It uses the Vaillant cloud's `homestatus` endpoint to improve the synchronization of room temperature, target temperature, operating mode and heating activity, with a legacy fallback when needed.
 
+## 0.4.1-beta.1 field test
+
+This pre-release adds diagnostics for intermittent `homestatus` gaps on vSMART and MiGo.
+It keeps the normal polling interval and adds no extra reads. Missing records can
+still cause temporary gaps. See the [diagnostic guide](docs/MIGO.md#diagnosing-intermittent-gaps).
+
+After upgrading from 0.4.0, restart Home Assistant and check your existing entities.
+Monitor normal use for at least 48 hours without forcing refreshes. Please report
+the time zone, affected sensors, warning categories and recovery time in
+[issue #58](https://github.com/LEOSCHUMY/home-assistant-vaillant-vsmart-NG/issues/58).
+Remove personal details and device identifiers before sharing any logs.
+
 ## Features
 
 | Platform | Functionality |
