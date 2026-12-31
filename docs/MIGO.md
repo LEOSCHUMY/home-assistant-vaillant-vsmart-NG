@@ -65,7 +65,7 @@ fault sensor does not mean a fault was detected. No previous fault state is reus
 | Boiler error, maintenance, low water pressure, internal error | module `boiler_error` | The raw codes are in the `errors` attribute. |
 | eBus error | module `ebus_error` | |
 | Gateway reachable | module `reachable` | `homestatus`, else `homesdata`. The tested MiGo account reports it only in `homesdata`. |
-| Thermostat reachable | module `reachable`, else the room's | |
+| Thermostat reachable | module `reachable`, else the room's | With a client reporting conflicts, disputed flags yield unknown and log `conflicting_thermostat_reachability` |
 
 Room values of a room that `homestatus` reports as unreachable are not used. A module or
 room for which `homestatus` returns conflicting records counts as not readable.
@@ -77,7 +77,7 @@ checked on MiGo. They are not created for vSMART accounts.
 
 | Entity | Source | Notes |
 | --- | --- | --- |
-| Boiler mode | home `therm_mode` and the room modes of `homestatus` | `normal`, `dhw_only`, `frost_guard`; unknown if no room reports its mode, unless the home is in frost guard |
+| Boiler mode | home `therm_mode` and the room modes of `homestatus` | `normal`, `dhw_only`, `frost_guard`; home frost guard takes priority, then any thermostat room in `hg`. Normal requires a mode for every thermostat room, otherwise unknown |
 | Away | home `therm_mode` | |
 | Scheduled hot water | active event schedule and home `therm_mode` | Whether the current slot enables hot water; off during Away; unknown if the slot is on and the home mode is missing |
 

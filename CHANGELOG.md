@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Avoid false normal MiGo boiler mode on partial multi-room readings and false connectivity when the client reports conflicting thermostat flags.
+
 - Report sanitized homestatus validation failures and missing gateway or thermostat records. Flag missing or invalid previously observed alarm, battery state and thermostat connectivity fields once per incident.
 - When the cloud rejects a command in an HTTP 200 response, show the error of that action, such as "Unable to set target temperature", instead of the library's exception.
 - Log failed commands with the exception type and HTTP status only. Raw responses and account IDs no longer appear in the log or in the error's traceback.

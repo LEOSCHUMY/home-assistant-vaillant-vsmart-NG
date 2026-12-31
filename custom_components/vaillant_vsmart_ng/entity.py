@@ -77,6 +77,7 @@ def _snapshot_problems(
         elif key in supported:
             problems.add(f"missing_{field}")
 
+    conflicts = getattr(snapshot, "reachability_conflicts", ())
     placed = {mid for room in home.rooms for mid in room.module_ids}
     room_records = resolve_room_records([home], {home.id: snapshot})
     for device in devices:
@@ -89,6 +90,10 @@ def _snapshot_problems(
                 gateway = snapshot.module_records[device.id]
                 check(device.id, "boiler_error", isinstance(gateway.get("boiler_error"), list))
                 check(device.id, "ebus_error", isinstance(gateway.get("ebus_error"), bool))
+            if module.id in conflicts:
+                problems.add("conflicting_thermostat_reachability")
+                if module.id not in snapshot.module_records:
+                    continue
             if module.id not in snapshot.module_records:
                 problems.add("missing_thermostat_record")
                 continue
@@ -96,6 +101,8 @@ def _snapshot_problems(
             battery = thermostat.get("battery_state")
             check(module.id, "battery_state", type(battery) is int or
                   (isinstance(battery, str) and bool(battery)))
+            if module.id in conflicts:
+                continue
             # Mirror the binary sensor's room fallback.
             check(
                 module.id, "thermostat_reachability",
@@ -136,6 +143,10 @@ class VaillantData:
         # homestatus by home ID; a home whose read failed at this refresh is absent.
         self.home_statuses = home_statuses if home_statuses is not None else {}
         # Raw homestatus records by module ID (room_records: the module's room).
+        self.reachability_conflicts = {
+            mid for snapshot in self.home_statuses.values()
+            for mid in getattr(snapshot, "reachability_conflicts", ())
+        }
         self.module_records = resolve_module_records(self.home_statuses)
         self.room_records = resolve_room_records(homes, self.home_statuses)
 

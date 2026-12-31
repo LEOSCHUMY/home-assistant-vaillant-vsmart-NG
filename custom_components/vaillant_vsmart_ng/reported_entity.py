@@ -185,13 +185,17 @@ def gateway_reachable(data: VaillantData, device_id: str) -> bool | None:
 def boiler_mode(data: VaillantData, device_id: str) -> str | None:
     """MiGo: quick-action mode from the home mode and the room modes."""
 
-    status = gateway_home_status(data, device_id)
-    if status is None:
-        # Without the room modes, hot water only would look like normal.
+    home = _gateway_home(data, device_id)
+    if home is None or (status := data.home_statuses.get(home.id)) is None:
         return None
+    # Use homesdata for the expected rooms. A partial homestatus can omit one.
+    thermostat_ids = {module_id for _, module_id in thermostats(data)}
+    expected = {
+        room.id for room in home.rooms if thermostat_ids.intersection(room.module_ids)
+    }
     return derive_boiler_mode(
-        read_therm_mode(_gateway_home(data, device_id).record),
-        [room.setpoint_mode for room in status.rooms.values()],
+        read_therm_mode(home.record),
+        (status.rooms[rid].setpoint_mode if rid in status.rooms else None for rid in expected),
     )
 
 
