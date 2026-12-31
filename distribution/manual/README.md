@@ -11,6 +11,12 @@ This is an independent, unofficial project, not affiliated with, authorized, spo
 
 See the [NG contributors](https://github.com/LEOSCHUMY/home-assistant-vaillant-vsmart-NG#contributors) and [MiGo guide](https://github.com/LEOSCHUMY/home-assistant-vaillant-vsmart-NG/blob/dev/docs/MIGO.md).
 
+## Heating settings in 0.4.0
+
+Compatible vSMART and MiGo accounts can adjust heating anticipation and the temperature
+offset for each room. After the last offset edit, the integration waits two seconds before
+sending the value. The displayed setting updates after cloud confirmation.
+
 ## One maintained implementation
 
 Files in this repository are generated from the main project's canonical integration. Fixes and features belong in the [main source repository](https://github.com/LEOSCHUMY/home-assistant-vaillant-vsmart-NG), where both variants are tested. Do not edit generated component files here.

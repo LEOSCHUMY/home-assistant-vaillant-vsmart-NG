@@ -2,11 +2,13 @@
 
 **Independent, unofficial community integration — not affiliated with, sponsored or endorsed by Vaillant or Netatmo.**
 
-> **Breaking change in 0.2.0:** the domain is now `vaillant_vsmart_ng`. This is a separate setup, not an in-place update of NG 0.1.x. Existing shared-domain users should read the manual compatibility instructions below before updating. Install only published v0.2.0 or later; if it is not listed yet, wait for publication. Library 0.3.0 is already published.
+> **Breaking change in 0.2.0:** the domain is now `vaillant_vsmart_ng`. This is a separate setup, not an in-place update of NG 0.1.x. Existing shared-domain users should read the manual compatibility instructions below before updating.
 
 ## Recommended version
 
 Search for **Vaillant vSMART & MiGo NG** in HACS or Marketplace and select a published release using domain `vaillant_vsmart_ng`. If it does not appear in your catalog yet, add this repository as a custom integration repository. Select a release, not a development commit. See the [README](README.md) for the installation button and six configuration fields.
+
+Version 0.4.0 adds heating anticipation and per-room temperature correction where available. Rapid offset edits are grouped for two seconds after the last change.
 
 The integration provides thermostat controls, schedules, battery and energy/duration sensors, and domestic hot water entities where supported. Room temperature and heating activity prefer valid `homestatus` readings with a legacy fallback; polling is approximately every five minutes.
 

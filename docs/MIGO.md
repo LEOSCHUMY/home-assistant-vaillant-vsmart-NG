@@ -80,7 +80,11 @@ thermostats. The rules above apply: `false` and `0` are valid, an entity is crea
 its field has been reported, and a field that goes missing later makes the state unknown.
 If `homesdata` no longer lists the home or room, the entity is unavailable.
 
-A change works like this:
+For temperature offsets, each room waits two seconds after the last edit. For example,
+if you enter 0.1, 0.2 and 0.3 °C in quick succession, only 0.3 °C is sent. A new edit
+does not cancel a command already in progress. Heating anticipation has no such delay.
+
+After the delay, or immediately for heating anticipation:
 
 1. The command is sent once. An application error on HTTP 200 counts as a failure.
 2. `homesdata` is read at once, and up to three more times after 3, 7 and 10 seconds,

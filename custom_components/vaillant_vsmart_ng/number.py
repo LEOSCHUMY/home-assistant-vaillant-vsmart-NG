@@ -1,6 +1,7 @@
 """The Vaillant vSMART climate platform."""
 from __future__ import annotations
 
+from asyncio import sleep
 from collections.abc import Mapping
 import logging
 
@@ -32,6 +33,7 @@ _LOGGER: logging.Logger = logging.getLogger(__package__)
 # The range and step of the official vSMART and MiGo apps, in °C.
 MAX_TEMPERATURE_OFFSET = 5.0
 TEMPERATURE_OFFSET_STEP = 0.1
+OFFSET_DEBOUNCE_SECONDS = 2
 
 
 async def async_setup_entry(
@@ -156,6 +158,7 @@ class VaillantTemperatureOffsetNumber(VaillantModuleEntity, NumberEntity):
         super().__init__(coordinator, device_id, module_id)
         self._home_id = home_id
         self._room_id = room_id
+        self._offset_revision = 0
 
     @property
     def unique_id(self) -> str:
@@ -188,8 +191,20 @@ class VaillantTemperatureOffsetNumber(VaillantModuleEntity, NumberEntity):
 
         return self.reported_value
 
+    async def async_will_remove_from_hass(self) -> None:
+        """Discard any offset still waiting for the quiet period."""
+        self._offset_revision += 1
+        await super().async_will_remove_from_hass()
+
     async def async_set_native_value(self, value: float) -> None:
         """Send the offset for this room and wait until homesdata reports it."""
+
+        # Only supersede pending edits. Never cancel a write or its read-back.
+        self._offset_revision += 1
+        revision = self._offset_revision
+        await sleep(OFFSET_DEBOUNCE_SECONDS)
+        if revision != self._offset_revision:
+            return
 
         # Whole tenths, without binary rounding noise or a negative zero.
         offset = round(value, 1) + 0.0

@@ -15,5 +15,5 @@
   "requirements": [
     "vaillant-netatmo-api-ng==0.7.1"
   ],
-  "version": "0.3.0"
+  "version": "0.4.0"
 }
