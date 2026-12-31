@@ -2,7 +2,7 @@
     "config": {
         "step": {
             "user": {
-                "description": "If you're setting the component for the first time and need some guidelines, check out the [community page]({community_url}). You can find out how to extract client ID and client secret there.",
+                "description": "Connect your Vaillant vSMART or Saunier Duval MiGo thermostat. If you're setting the component for the first time and need some guidelines, check out the [community page]({community_url}). You can find out how to extract client ID and client secret there.",
                 "data": {
                     "client_id": "Client ID",
                     "client_secret": "Client secret",
@@ -39,6 +39,9 @@
         "number": {
             "default_setpoint_duration": {
                 "name": "Default setpoint duration"
+            },
+            "temperature_offset": {
+                "name": "Temperature offset"
             }
         },
         "sensor": {
@@ -141,6 +144,9 @@
         "switch": {
             "hwb": {
                 "name": "Hot water boost"
+            },
+            "anticipation": {
+                "name": "Heating anticipation"
             }
         },
         "water_heater": {

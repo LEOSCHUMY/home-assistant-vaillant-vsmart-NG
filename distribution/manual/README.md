@@ -1,4 +1,4 @@
-# Vaillant vSMART NG (Next-Gen) — manual compatibility distribution
+# Vaillant vSMART & Saunier Duval MiGo NG — manual compatibility distribution
 
 > [!IMPORTANT]
 > Install only a [published manual release](https://github.com/LEOSCHUMY/home-assistant-vaillant-vsmart-NG-manual/releases). The default branch may contain unreleased changes.
@@ -8,6 +8,14 @@ For new installations, use the **recommended [HACS/Marketplace version](https://
 This manual distribution retains domain `vaillant_vsmart`. It is intended for existing NG users who want to retain their configuration and entity identity, while receiving the same integration implementation as the recommended version. Preservation is intended, not guaranteed for every version or installation; the current compatible update to the new library has not been field-tested.
 
 This is an independent, unofficial project, not affiliated with, authorized, sponsored or endorsed by Vaillant or Netatmo. It builds on Mislav Mandarić's original integration and preserves the [MIT license](LICENSE) and attribution.
+
+See the [NG contributors](https://github.com/LEOSCHUMY/home-assistant-vaillant-vsmart-NG#contributors) and [MiGo guide](https://github.com/LEOSCHUMY/home-assistant-vaillant-vsmart-NG/blob/dev/docs/MIGO.md).
+
+## Heating settings in 0.4.0
+
+Compatible vSMART and MiGo accounts can adjust heating anticipation and the temperature
+offset for each room. After the last offset edit, the integration waits two seconds before
+sending the value. The displayed setting updates after cloud confirmation.
 
 ## One maintained implementation
 
@@ -22,7 +30,7 @@ This repository is **not a second HACS catalog entry** and does not transfer exi
 - Confirm the existing domain is `vaillant_vsmart` and record its integration/library versions and entity IDs.
 - Keep the existing Home Assistant integration entry; do not delete it or add a replacement entry merely to update files.
 - For a working system, retain a restorable HA backup and a copy of the existing component outside `custom_components`.
-- Read the release notes before proceeding. Version `@@VERSION@@` requires `vaillant-netatmo-api-ng==0.6.0`.
+- Read the release notes before proceeding. Version `@@VERSION@@` requires `vaillant-netatmo-api-ng==0.7.2`.
 
 **If Marketplace/HACS currently manages this directory:** file replacement alone does not transfer update ownership. Do not use a delete-and-uninstall action that removes the existing configuration. Do not use the old repository's install/update/uninstall controls to manage the manually replaced copy. A supported management-transfer procedure has not been validated; the historical [migration report](https://github.com/LEOSCHUMY/home-assistant-vaillant-vsmart-NG/blob/hacs/MIGRATION.md) describes an experimental workaround, not a general recommendation. Do not assume this repository makes that transfer automatic.
 

@@ -1,12 +1,26 @@
-# Changelog — Home Assistant Vaillant vSMART NG
+# Changelog — Vaillant vSMART & MiGo NG
 
 ## Unreleased
 
-- Avoid false normal MiGo boiler mode on partial multi-room readings and false connectivity when the client reports conflicting thermostat flags.
+- Use `vaillant-netatmo-api-ng==0.7.2` to retain valid readings from partial home status responses and identify conflicting module reachability.
+- Report missing records and previously observed fields without logging identifiers or payloads. Suppress repeated warnings for the same ongoing partial condition.
+- Show unknown thermostat connectivity when duplicate flags disagree. A missing flag can still use the room reading.
+- On MiGo, report normal boiler mode only when every expected thermostat room reports a mode. Home frost guard and a confirmed hot-water-only indication retain priority.
+- Keep the existing polling interval and retry policy. No previous fault state is reused.
 
-- Report sanitized homestatus validation failures and missing gateway or thermostat records. Flag missing or invalid previously observed alarm, battery state and thermostat connectivity fields once per incident.
+## 0.4.0 — Heating anticipation and room temperature offset
+
+- Both Vaillant vSMART and Saunier Duval MiGo now appear in the integration name. The HACS and manual domains and existing entity IDs stay unchanged.
+- Wait two seconds after the last temperature offset edit per room and send only the final pending value. Rapid changes were tested on vSMART and MiGo.
+- Thanks to @FabioCamin8 for implementing the new settings and testing on MiGo, and to all NG contributors.
+
+- Add a heating anticipation switch for each home and a temperature offset number in °C for each room, for vSMART and MiGo. Each one is created only once `homesdata` reports its field. Regular refreshes send no additional requests.
+- After a change, read the value back up to four times without sending the command again. The entity shows the new value only once the cloud reports it.
+- The offset accepts −5 to 5 °C in steps of 0.1 °C, like the official vSMART and MiGo apps, and is entered in a number box.
+- Use `vaillant-netatmo-api-ng==0.7.1` for both domains.
 - When the cloud rejects a command in an HTTP 200 response, show the error of that action, such as "Unable to set target temperature", instead of the library's exception.
 - Log failed commands with the exception type and HTTP status only. Raw responses and account IDs no longer appear in the log or in the error's traceback.
+- Existing entities keep their IDs, sources and behavior.
 
 ## 0.3.0 — Shared vSMART and MiGo sensors
 

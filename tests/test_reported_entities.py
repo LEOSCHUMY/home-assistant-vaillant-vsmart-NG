@@ -727,11 +727,7 @@ async def test_disputed_module_blocks_room_fallback_until_next_refresh(hass):
 
 
 async def test_partial_snapshot_parser_with_migo(hass, caplog):
-    """Exercise the real parser once the paired library supports conflict metadata."""
-    from vaillant_netatmo_api_ng import HomeStatus
-
-    if "reachability_conflicts" not in HomeStatus.__dataclass_fields__:
-        pytest.skip("Requires the paired homestatus library change")
+    """Check disputed flags and incomplete MiGo rooms through the real parser."""
     cloud = Cloud()
     cloud.extra_thermostat = True
     cloud.home["rooms"] = [

@@ -2,7 +2,7 @@
     "config": {
         "step": {
             "user": {
-                "description": "Se stai configurando il componente per la prima volta e hai bisogno di indicazioni, consulta la [pagina community]({community_url}). Lì trovi come recuperare client ID e client secret.",
+                "description": "Collega il tuo termostato Vaillant vSMART o Saunier Duval MiGo. Se stai configurando il componente per la prima volta e hai bisogno di indicazioni, consulta la [pagina community]({community_url}). Lì trovi come recuperare client ID e client secret.",
                 "data": {
                     "client_id": "Client ID",
                     "client_secret": "Client secret",
@@ -39,6 +39,9 @@
         "number": {
             "default_setpoint_duration": {
                 "name": "Durata setpoint manuale"
+            },
+            "temperature_offset": {
+                "name": "Correzione temperatura"
             }
         },
         "sensor": {
@@ -141,6 +144,9 @@
         "switch": {
             "hwb": {
                 "name": "Boost acqua calda sanitaria"
+            },
+            "anticipation": {
+                "name": "Anticipazione riscaldamento"
             }
         },
         "water_heater": {
