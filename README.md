@@ -80,13 +80,15 @@ labels are translated in English and Italian. Automations still use the raw stat
 See [docs/MIGO.md](docs/MIGO.md) for the source of each value and when an entity is
 unavailable.
 
-### Heating anticipation and temperature offset
+### Heating anticipation and temperature offset (0.4.0)
 
 These two settings are created when `homesdata` reports them, for vSMART and MiGo alike:
 
 - **Heating anticipation:** a switch for each home, on the gateway device.
 - **Temperature offset:** a number in °C for each room, on the thermostat device. It
-  corrects the measured room temperature.
+  corrects the measured room temperature. Each room waits
+  two seconds after the last edit before sending the final offset. Edits during
+  that window replace the pending value. Writes already in progress finish normally.
 
 After a change, the integration reads the value back for up to about 20 seconds and shows
 the new one only once the cloud reports it. If that takes longer, the action ends with an

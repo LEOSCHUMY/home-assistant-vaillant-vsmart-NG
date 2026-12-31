@@ -1,6 +1,10 @@
-# Changelog — Home Assistant Vaillant vSMART NG
+# Changelog — Vaillant vSMART & MiGo NG
 
-## Unreleased
+## 0.4.0 — Heating anticipation and room temperature offset
+
+- Both Vaillant vSMART and Saunier Duval MiGo now appear in the integration name. The HACS and manual domains and existing entity IDs stay unchanged.
+- Wait two seconds after the last temperature offset edit per room and send only the final pending value. Rapid changes were tested on vSMART and MiGo.
+- Thanks to @FabioCamin8 for implementing the new settings and testing on MiGo, and to all NG contributors.
 
 - Add a heating anticipation switch for each home and a temperature offset number in °C for each room, for vSMART and MiGo. Each one is created only once `homesdata` reports its field. Regular refreshes send no additional requests.
 - After a change, read the value back up to four times without sending the command again. The entity shows the new value only once the cloud reports it.
