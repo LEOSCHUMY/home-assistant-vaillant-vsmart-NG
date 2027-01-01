@@ -38,17 +38,15 @@ def derive_boiler_mode(
     """Return MiGo's quick-action mode, or None if it cannot be determined.
 
     Frost guard is the home-level mode "hg", whatever the rooms report. Hot water only
-    is a room in mode "hg" while the home is not, so without any room mode it cannot be
-    ruled out. Anything else is normal. Away is a separate flag.
+    requires only one thermostat room in "hg". Normal requires a mode from
+    every expected thermostat room. Away is a separate flag.
     """
 
     if therm_mode is None:
         return None
     if therm_mode == MODE_FROST_GUARD:
         return BOILER_MODE_FROST_GUARD
-    reported_modes = {mode for mode in room_setpoint_modes if mode}
-    if not reported_modes:
-        return None
-    if MODE_FROST_GUARD in reported_modes:
+    modes = tuple(room_setpoint_modes)
+    if MODE_FROST_GUARD in modes:
         return BOILER_MODE_DHW_ONLY
-    return BOILER_MODE_NORMAL
+    return BOILER_MODE_NORMAL if modes and all(modes) else None

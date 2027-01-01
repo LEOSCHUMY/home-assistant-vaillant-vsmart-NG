@@ -1,5 +1,13 @@
 # Changelog — Vaillant vSMART & MiGo NG
 
+## 0.4.1-beta.1 — Partial home status diagnostics
+
+- Use `vaillant-netatmo-api-ng==0.7.2` to retain valid readings from partial home status responses and identify conflicting module reachability.
+- Report missing records and previously observed fields without logging identifiers or payloads. Suppress repeated warnings for the same ongoing partial condition.
+- Show unknown thermostat connectivity when duplicate flags disagree. A missing flag can still use the room reading.
+- On MiGo, report normal boiler mode only when every expected thermostat room reports a mode. Home frost guard and a confirmed hot-water-only indication retain priority.
+- Keep the existing polling interval and retry policy. No previous fault state is reused.
+
 ## 0.4.0 — Heating anticipation and room temperature offset
 
 - Both Vaillant vSMART and Saunier Duval MiGo now appear in the integration name. The HACS and manual domains and existing entity IDs stay unchanged.

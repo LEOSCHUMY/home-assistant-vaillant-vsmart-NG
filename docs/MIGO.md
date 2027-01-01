@@ -36,6 +36,26 @@ Each entity is created only once its own field has been reported with a valid va
 After a restart of Home Assistant the entities stay registered, and are unavailable until
 their field is reported again.
 
+## Diagnosing intermittent gaps
+
+A rejected snapshot logs a fixed validation reason when known. A partial snapshot
+reports missing gateway or thermostat records by role. Library 0.7.2 also reports
+conflicting duplicates or malformed room data. Within a coordinator session, valid fields establish support per home and device.
+If a record is present but a previously supported field is absent or invalid,
+the log reports `missing_boiler_error`, `missing_ebus_error`, `missing_battery_state`
+or `missing_thermostat_reachability`. A valid room flag still provides connectivity
+when the thermostat flag is absent. Conflicting copies produce
+`conflicting_thermostat_reachability` and an unknown state until a consistent reading returns.
+A missing record produces only its role warning. Each category is logged once
+per home until it clears or the snapshot becomes unavailable. These messages contain no payloads or account identifiers.
+
+For field testing, export the History CSV for the fault indicators, pressure,
+Wi-Fi and RF signals, battery state and both connectivity sensors. Compare recorded
+state transitions with the warning timestamps, allowing for UTC in CSV exports.
+A missing source can produce `unavailable`. A missing value in a present record
+can produce `unknown`. An unavailable
+fault sensor does not mean a fault was detected. No previous fault state is reused.
+
 ## Entities
 
 | Entity | Source | Notes |
@@ -51,7 +71,7 @@ their field is reported again.
 | Boiler error, maintenance, low water pressure, internal error | module `boiler_error` | The raw codes are in the `errors` attribute. |
 | eBus error | module `ebus_error` | |
 | Gateway reachable | module `reachable` | `homestatus`, else `homesdata`. The tested MiGo account reports it only in `homesdata`. |
-| Thermostat reachable | module `reachable`, else the room's | |
+| Thermostat reachable | module `reachable`, else the room's | Disputed flags yield unknown and log `conflicting_thermostat_reachability` |
 
 Room values of a room that `homestatus` reports as unreachable are not used. A module or
 room for which `homestatus` returns conflicting records counts as not readable.
@@ -63,7 +83,7 @@ checked on MiGo. They are not created for vSMART accounts.
 
 | Entity | Source | Notes |
 | --- | --- | --- |
-| Boiler mode | home `therm_mode` and the room modes of `homestatus` | `normal`, `dhw_only`, `frost_guard`; unknown if no room reports its mode, unless the home is in frost guard |
+| Boiler mode | home `therm_mode` and the room modes of `homestatus` | `normal`, `dhw_only`, `frost_guard`; home frost guard takes priority, then any thermostat room in `hg`. Normal requires a mode for every thermostat room, otherwise unknown |
 | Away | home `therm_mode` | |
 | Scheduled hot water | active event schedule and home `therm_mode` | Whether the current slot enables hot water; off during Away; unknown if the slot is on and the home mode is missing |
 
