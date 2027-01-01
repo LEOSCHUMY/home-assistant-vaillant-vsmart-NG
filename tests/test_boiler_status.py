@@ -291,3 +291,12 @@ async def test_recovery_disabled_without_one_shot_api(hass, monkeypatch):
     )
     await VaillantCoordinator(hass, client)._update_method()
     client.async_get_home_status_snapshot.assert_awaited_once_with("home")
+
+
+async def test_exhausted_budget_skips_recovery_without_consuming_attempt(hass):
+    """A slow refresh leaves the incident eligible for the next poll."""
+    client = SimpleNamespace(async_get_home_status_snapshot_once=AsyncMock())
+    coordinator = VaillantCoordinator(hass, client)
+    await coordinator._recover_status({"home": None}, [], {}, {}, deadline=0)
+    client.async_get_home_status_snapshot_once.assert_not_awaited()
+    assert not coordinator._attempted
