@@ -20,6 +20,8 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
+      - name: Test audit policy
+        run: python .github/scripts/test_dependency_audit.py
       - name: Install the current environment in isolation
         run: |
           python -m venv "$RUNNER_TEMP/vsmart-current"
@@ -31,7 +33,8 @@ jobs:
           "$RUNNER_TEMP/vsmart-audit/bin/python" -m pip install -r requirements-audit.txt
       - name: Snapshot every installed distribution
         run: |
-          "$RUNNER_TEMP/vsmart-current/bin/python" - "$RUNNER_TEMP/vsmart-dependencies.txt" <<'PY'
+          mkdir "$RUNNER_TEMP/audit-report"
+          "$RUNNER_TEMP/vsmart-current/bin/python" - "$RUNNER_TEMP/audit-report/inventory.txt" <<'PY'
           from importlib.metadata import distributions
           from pathlib import Path
           import sys
@@ -42,6 +45,25 @@ jobs:
           )
           Path(sys.argv[1]).write_text("\n".join(requirements) + "\n", encoding="utf-8")
           PY
-      - name: Audit dependencies without vulnerability exclusions
+      - name: Scan every distribution without exclusions
+        id: scan
         run: |
-          "$RUNNER_TEMP/vsmart-audit/bin/python" -m pip_audit --strict --no-deps --disable-pip -r "$RUNNER_TEMP/vsmart-dependencies.txt"
+          report="$RUNNER_TEMP/audit-report"
+          status=0
+          "$RUNNER_TEMP/vsmart-audit/bin/python" -m pip_audit --strict --no-deps --disable-pip \
+            -r "$report/inventory.txt" --format json --output "$report/audit.json" || status=$?
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+      - name: Preserve complete audit results
+        if: always() && steps.scan.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: dependency-audit
+          path: ${{ runner.temp }}/audit-report
+          if-no-files-found: error
+          retention-days: 30
+      - name: Verify runtime mitigations and enforce policy
+        env:
+          SCAN_STATUS: ${{ steps.scan.outputs.status }}
+        run: |
+          "$RUNNER_TEMP/vsmart-current/bin/python" .github/scripts/dependency_audit.py \
+            "$RUNNER_TEMP/audit-report" "$SCAN_STATUS"
