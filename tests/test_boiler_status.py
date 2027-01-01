@@ -300,3 +300,92 @@ async def test_exhausted_budget_skips_recovery_without_consuming_attempt(hass):
     await coordinator._recover_status({"home": None}, [], {}, {}, deadline=0)
     client.async_get_home_status_snapshot_once.assert_not_awaited()
     assert not coordinator._attempted
+
+
+def _conflict(field):
+    return SimpleNamespace(
+        rooms={}, room_records={}, boiler_statuses={},
+        module_records={"device": {}, "thermostat": {}},
+        diagnostics=("conflicting_module_records",),
+        disputed_fields={("module", "PRIVATE-ID", field), ("module", "PRIVATE-ID", "PRIVATE-FIELD")},
+    )
+
+
+def _recovery_client(hass, monkeypatch, regular, recovery):
+    monkeypatch.setattr("custom_components.vaillant_vsmart_ng.entity._RECOVERY_DELAY", 0)
+    homes, devices, _ = topology()
+    client = SimpleNamespace(
+        async_get_homes_data=AsyncMock(return_value=homes),
+        async_get_thermostats_data=AsyncMock(return_value=devices),
+        async_get_measure=AsyncMock(return_value=[]),
+        async_get_home_status_snapshot=AsyncMock(side_effect=regular),
+        async_get_home_status_snapshot_once=AsyncMock(side_effect=recovery),
+    )
+    return VaillantCoordinator(hass, client), client
+
+
+@pytest.mark.parametrize("field", ["rf_strength", "wifi_strength", "battery_percent"])
+async def test_partial_recovery_retains_safe_diagnostics(hass, monkeypatch, caplog, field):
+    """Recover a missing response while recording residual conflicts privately."""
+    partial = _conflict(field)
+    coordinator, _ = _recovery_client(hass, monkeypatch, [HomeStatus({}, {})], [partial])
+    data = await coordinator._update_method()
+    assert data.home_statuses["home"] is partial
+    assert "conflicting_module_records" in coordinator._partial_status["home"]
+    assert f"disputed_{field}" in caplog.text
+    assert "PRIVATE" not in caplog.text
+
+
+async def test_conflict_then_gap_and_rearm(hass, monkeypatch, caplog):
+    """A failed signal retry cannot consume a later gap or block rearming."""
+    rf = _conflict("rf_strength")
+    gap = HomeStatus({}, {})
+    normal = HomeStatus({}, {}, {}, {"device": {}, "thermostat": {}})
+    coordinator, client = _recovery_client(
+        hass, monkeypatch, [rf, rf, gap, normal, rf], [TimeoutError(), normal, TimeoutError()]
+    )
+    coordinator._supported_fields["home"] = {("thermostat", "battery_state")}
+    for count in (1, 1, 2, 2, 3):
+        data = await coordinator._update_method()
+        assert client.async_get_home_status_snapshot_once.await_count == count
+        if count == 2:
+            assert data.home_statuses["home"] is normal
+            assert "missing_battery_state" in coordinator._partial_status["home"]
+    assert "recovery [disputed_rf_strength] failed" in caplog.text
+    assert "PRIVATE" not in caplog.text
+
+
+async def test_alternating_signals_do_not_loop(hass, monkeypatch):
+    """Limit retries across alternating signal conflicts, ignoring battery metadata."""
+    coordinator, client = _recovery_client(
+        hass, monkeypatch, [_conflict("battery_percent")] +
+        [_conflict("rf_strength"), _conflict("wifi_strength")] * 3, [TimeoutError(), TimeoutError()]
+    )
+    for count in (0, 1, 2, 2, 2, 2, 2):
+        await coordinator._update_method()
+        assert client.async_get_home_status_snapshot_once.await_count == count
+
+
+async def test_measurement_backoff_prevents_retry(hass, monkeypatch):
+    """A measurement 429 vetoes the optional read for the entire refresh."""
+    from vaillant_netatmo_api_ng import RequestBackoffException
+
+    coordinator, client = _recovery_client(hass, monkeypatch, [HomeStatus({}, {})], [])
+    client.async_get_measure.side_effect = RequestBackoffException("rate limited", None, None)
+    await coordinator._update_method()
+    client.async_get_measure.assert_awaited()
+    client.async_get_home_status_snapshot_once.assert_not_awaited()
+    assert not coordinator._attempted
+
+
+@pytest.mark.parametrize("end,mode,accept", [(99, "home", True), (101, "home", False),
+                                              (99, "manual", False), (99, None, False)])
+def test_only_expired_manual_deadline_may_disappear(monkeypatch, end, mode, accept):
+    """Check both typed and raw readings when a manual override ends."""
+    from custom_components.vaillant_vsmart_ng.entity import _preserves_readings
+
+    monkeypatch.setattr("custom_components.vaillant_vsmart_ng.entity.time", SimpleNamespace(time=lambda: 100))
+    before = HomeStatus({"r": RoomStatus("r", 20, 20, True, "manual", end)}, {},
+                        {"r": {"therm_setpoint_end_time": end}})
+    after = HomeStatus({"r": RoomStatus("r", 20, 19, True, mode, None)}, {}, {"r": {}})
+    assert _preserves_readings(before, after) is accept

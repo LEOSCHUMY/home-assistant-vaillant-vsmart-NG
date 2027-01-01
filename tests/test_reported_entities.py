@@ -747,7 +747,11 @@ async def test_partial_snapshot_parser_with_migo(hass, caplog):
         await setup.coordinator.async_refresh()
         assert mode.available and mode.native_value is None
         assert connectivity.available and connectivity.is_on is None
-    assert caplog.text.count("conflicting_thermostat_reachability") == 1
+    partial = [msg for msg in caplog.messages if msg.startswith("Vaillant homestatus partial:")]
+    assert sum("conflicting_thermostat_reachability" in msg for msg in partial) == 1
+    if hasattr(setup.coordinator._client, "async_get_home_status_snapshot_once"):
+        assert any("homestatus recovery [" in msg and "disputed_reachable" in msg
+                   and "no improvement" in msg for msg in caplog.messages)
     cloud.extra_modules.clear()
     cloud.extra_rooms = [extra]
     await setup.coordinator.async_refresh()

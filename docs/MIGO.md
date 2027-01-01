@@ -22,6 +22,23 @@ The library also offers `getreadonlydevicestate`, the detailed `homesdata` and
 installations tested so far, `getreadonlydevicestate` returned no field that the other
 responses lack.
 
+### Optional recovery with API 0.7.3
+
+With the single-read API installed, a rejected or incomplete snapshot can trigger one
+additional read per home after a shared five-second wait. Recovery has a two-second
+timeout and must fit within nine seconds from refresh start. Measurement rate limiting
+suppresses the extra read. The regular polling interval stays unchanged.
+
+Each reason is tried once until no recoverable reason remains. After two distinct
+reasons, only fresh structural gaps, rejected snapshots or thermostat reachability
+conflicts qualify. A retry never mixes two snapshots. A better response may retain
+minor diagnostics. Expired manual deadlines may disappear on return to schedule.
+
+Look for `disputed_rf_strength` or `disputed_wifi_strength` in partial warnings and
+match them to `homestatus recovery` outcomes. Only known field names are logged.
+`battery_percent` conflicts are diagnostic only. The released 0.7.2 API keeps normal
+polling without recovery.
+
 ## When an entity exists and when it is available
 
 Each entity is created only once its own field has been reported with a valid value. `0`,
