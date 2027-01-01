@@ -36,7 +36,7 @@ minor diagnostics. Expired manual deadlines may disappear on return to schedule.
 
 Look for `disputed_rf_strength` or `disputed_wifi_strength` in partial warnings and
 match them to `homestatus recovery` outcomes. Only known field names are logged.
-`battery_percent` conflicts are diagnostic only. The released 0.7.2 API keeps normal
+`battery_percent` conflicts are diagnostic only. The previous 0.7.2 API used normal
 polling without recovery.
 
 ## When an entity exists and when it is available
