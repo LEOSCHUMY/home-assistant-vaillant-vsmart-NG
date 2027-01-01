@@ -229,3 +229,65 @@ def test_field_support_is_device_specific_and_missing_records_take_precedence():
     home.rooms[0].module_ids = ["second"]
     other = HomeStatus({}, {}, {}, {"other": {}, "second": {}})
     assert not _snapshot_problems(home, devices, other, seen)
+
+
+@pytest.mark.parametrize("rejected", [False, True])
+async def test_one_recovery_per_incident(hass, monkeypatch, rejected):
+    """Rearm only after a healthy read."""
+    from vaillant_netatmo_api_ng.homestatus import InvalidHomeStatusResponse
+
+    monkeypatch.setattr("custom_components.vaillant_vsmart_ng.entity._RECOVERY_DELAY", 0)
+    homes, devices, statuses = topology()
+    complete = HomeStatus(statuses["home"], {}, {}, {"device": {}, "thermostat": {}})
+    bad = InvalidHomeStatusResponse("Missing home status body") if rejected else HomeStatus(
+        statuses["home"], {}, {}, {"thermostat": {}}
+    )
+    client = MagicMock()
+    client.async_get_homes_data = AsyncMock(return_value=homes)
+    client.async_get_thermostats_data = AsyncMock(return_value=devices)
+    client.async_get_measure = AsyncMock(return_value=[])
+    client.async_get_home_status_snapshot = AsyncMock(side_effect=[bad, bad, complete, bad])
+    read = client.async_get_home_status_snapshot_once = AsyncMock(side_effect=[TimeoutError(), complete])
+    coordinator = VaillantCoordinator(hass, client)
+    for count in (1, 1, 1, 2):
+        data = await coordinator._update_method()
+        assert read.await_count == count
+    assert data.module_records == complete.module_records
+
+
+async def test_conflict_recovery_does_not_drop_good_fields(hass, monkeypatch):
+    """Keep the original snapshot when a replacement drops Wi-Fi."""
+    monkeypatch.setattr("custom_components.vaillant_vsmart_ng.entity._RECOVERY_DELAY", 0)
+    homes, devices, statuses = topology()
+    first = SimpleNamespace(
+        rooms=statuses["home"], boiler_statuses={}, room_records={},
+        module_records={"device": {"wifi_strength": 51}, "thermostat": {"reachable": True}},
+        diagnostics=("conflicting_module_records",),
+        disputed_fields={("module", "thermostat", "rf_strength")},
+    )
+    second = HomeStatus(statuses["home"], {}, {}, {
+        "device": {}, "thermostat": {"reachable": True, "rf_strength": 57}
+    })
+    client = MagicMock()
+    client.async_get_homes_data = AsyncMock(return_value=homes)
+    client.async_get_thermostats_data = AsyncMock(return_value=devices)
+    client.async_get_measure = AsyncMock(return_value=[])
+    client.async_get_home_status_snapshot = AsyncMock(return_value=first)
+    client.async_get_home_status_snapshot_once = AsyncMock(return_value=second)
+    data = await VaillantCoordinator(hass, client)._update_method()
+    client.async_get_home_status_snapshot_once.assert_awaited_once_with("home")
+    assert data.module_records == first.module_records
+
+
+async def test_recovery_disabled_without_one_shot_api(hass, monkeypatch):
+    """The released library must never receive a second ordinary read."""
+    monkeypatch.setattr("custom_components.vaillant_vsmart_ng.entity._RECOVERY_DELAY", 0)
+    homes, devices, _ = topology()
+    client = SimpleNamespace(
+        async_get_homes_data=AsyncMock(return_value=homes),
+        async_get_thermostats_data=AsyncMock(return_value=devices),
+        async_get_measure=AsyncMock(return_value=[]),
+        async_get_home_status_snapshot=AsyncMock(return_value=HomeStatus({}, {})),
+    )
+    await VaillantCoordinator(hass, client)._update_method()
+    client.async_get_home_status_snapshot.assert_awaited_once_with("home")
