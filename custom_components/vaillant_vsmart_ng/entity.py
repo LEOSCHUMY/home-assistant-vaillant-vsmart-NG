@@ -29,6 +29,8 @@ from vaillant_netatmo_api_ng import (
     MeasurementType,
 )
 
+from vaillant_netatmo_api_ng.homestatus import InvalidHomeStatusResponse
+
 from .const import DOMAIN, SUPPORTED_ENERGY_MEASUREMENT_TYPES, SUPPORTED_DURATION_MEASUREMENT_TYPES
 from .devices import gateway_device_info, module_device_info
 from .room_temperature import resolve_room_temperatures
@@ -55,6 +57,69 @@ UNKNOWN_PLACEMENT_ERROR = (
 )
 
 _LOGGER: logging.Logger = logging.getLogger(__package__)
+
+
+# Only predefined messages may enter the log. Never format the response or an ID.
+_SAFE_REASONS = {
+    "Home status request was not successful", "Missing home status body",
+    "Missing home status home object", "Home status does not match requested home",
+    "Missing home status rooms list", "Invalid room record", "Room record has no valid ID",
+    "Invalid room reachability", "Conflicting duplicate room records",
+    "Invalid temperature type", "Non-finite temperature",
+}
+_SAFE_DIAGNOSTICS = {
+    "invalid_room_reading", "missing_room_list", "missing_module_list",
+    "invalid_room_record", "invalid_module_record",
+    "conflicting_room_records", "conflicting_module_records",
+}
+
+
+def _snapshot_problems(
+    home, devices, snapshot: HomeStatus, supported: set[tuple[str, str]]
+) -> set[str]:
+    """Compare only modules assigned to this home, without logging their IDs."""
+    problems = _SAFE_DIAGNOSTICS.intersection(getattr(snapshot, "diagnostics", ()))
+    # Remember capabilities only, never previous sensor values.
+    def check(subject_id: str, field: str, valid: bool) -> None:
+        key = (subject_id, field)
+        if valid:
+            supported.add(key)
+        elif key in supported:
+            problems.add(f"missing_{field}")
+
+    conflicts = getattr(snapshot, "reachability_conflicts", ())
+    placed = {mid for room in home.rooms for mid in room.module_ids}
+    room_records = resolve_room_records([home], {home.id: snapshot})
+    for device in devices:
+        for module in device.modules:
+            if getattr(module, "type", None) != "NAThermVaillant" or module.id not in placed:
+                continue
+            if device.id not in snapshot.module_records:
+                problems.add("missing_gateway_record")
+            else:
+                gateway = snapshot.module_records[device.id]
+                check(device.id, "boiler_error", isinstance(gateway.get("boiler_error"), list))
+                check(device.id, "ebus_error", isinstance(gateway.get("ebus_error"), bool))
+            if module.id in conflicts:
+                problems.add("conflicting_thermostat_reachability")
+                if module.id not in snapshot.module_records:
+                    continue
+            if module.id not in snapshot.module_records:
+                problems.add("missing_thermostat_record")
+                continue
+            thermostat = snapshot.module_records[module.id]
+            battery = thermostat.get("battery_state")
+            check(module.id, "battery_state", type(battery) is int or
+                  (isinstance(battery, str) and bool(battery)))
+            if module.id in conflicts:
+                continue
+            # Mirror the binary sensor's room fallback.
+            check(
+                module.id, "thermostat_reachability",
+                isinstance(thermostat.get("reachable"), bool)
+                or isinstance(room_records.get(module.id, {}).get("reachable"), bool),
+            )
+    return problems
 
 
 class VaillantData:
@@ -89,6 +154,10 @@ class VaillantData:
         # homestatus by home ID; a home whose read failed at this refresh is absent.
         self.home_statuses = home_statuses if home_statuses is not None else {}
         # Raw homestatus records by module ID (room_records: the module's room).
+        self.reachability_conflicts = {
+            mid for snapshot in self.home_statuses.values()
+            for mid in getattr(snapshot, "reachability_conflicts", ())
+        }
         self.module_records = resolve_module_records(self.home_statuses)
         self.room_records = resolve_room_records(homes, self.home_statuses)
         # Settings by home ID. async_change_setting replaces them between refreshes.
@@ -104,6 +173,8 @@ class VaillantCoordinator(DataUpdateCoordinator[VaillantData]):
     def __init__(self, hass: HomeAssistant, client: ThermostatClient) -> None:
         """Initialize."""
 
+        self._partial_status: dict[str, set[str]] = {}
+        self._supported_fields: dict[str, set[tuple[str, str]]] = {}
         super().__init__(
             hass,
             _LOGGER,
@@ -130,6 +201,7 @@ class VaillantCoordinator(DataUpdateCoordinator[VaillantData]):
 
             # Homestatus is optional: failure must not affect boiler controls
             # or other entities. Legacy temperatures and boiler states remain fallback.
+            partial_status = {}
             home_statuses = {}
             statuses_by_home = {}
             boiler_statuses_by_home = {}
@@ -138,15 +210,26 @@ class VaillantCoordinator(DataUpdateCoordinator[VaillantData]):
                     continue
                 try:
                     snapshot = await self._client.async_get_home_status_snapshot(home.id)
+                    problems = _snapshot_problems(
+                        home, devices, snapshot, self._supported_fields.setdefault(home.id, set())
+                    )
+                    if problems:
+                        partial_status[home.id] = problems
+                        new = problems.difference(self._partial_status.get(home.id, ()))
+                        if new:
+                            _LOGGER.warning("Vaillant homestatus partial: %s", ", ".join(sorted(new)))
                     home_statuses[home.id] = snapshot
                     statuses_by_home[home.id] = snapshot.rooms
                     boiler_statuses_by_home[home.id] = snapshot.boiler_statuses
                 except (ApiException, ValueError) as ex:
-                    # Do not log exception bodies; they may include account IDs.
+                    reason = type(ex).__name__
+                    if isinstance(ex, InvalidHomeStatusResponse) and str(ex) in _SAFE_REASONS:
+                        reason += f": {ex}"
                     _LOGGER.warning(
                         "Vaillant homestatus unavailable (%s); using legacy temperatures and boiler states",
-                        type(ex).__name__,
+                        reason,
                     )
+            self._partial_status = partial_status
             room_temperatures = resolve_room_temperatures(
                 homes, devices, statuses_by_home
             )
