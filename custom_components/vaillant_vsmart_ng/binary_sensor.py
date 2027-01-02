@@ -77,6 +77,8 @@ def _boiler_status(data: VaillantData, module_id: str) -> bool | None:
 def _thermostat_reachable(data: VaillantData, module_id: str) -> bool | None:
     """Return the thermostat's reachability, else that of its room."""
 
+    if module_id in data.reachability_conflicts:
+        return None
     value = _bool(data.module_records.get(module_id, {}).get("reachable"))
     if value is None:
         value = _bool(data.room_records.get(module_id, {}).get("reachable"))
@@ -142,7 +144,8 @@ THERMOSTAT_BINARY_SENSORS = (
         device_class=BinarySensorDeviceClass.CONNECTIVITY,
         value_fn=_thermostat_reachable,
         available_fn=lambda data, module_id: has_module_record(data, module_id)
-        or has_room_record(data, module_id),
+        or has_room_record(data, module_id)
+        or module_id in data.reachability_conflicts,
     ),
 )
 MIGO_GATEWAY_BINARY_SENSORS = (

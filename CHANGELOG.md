@@ -1,5 +1,17 @@
 # Changelog — Vaillant vSMART & MiGo NG
 
+## 0.4.1-beta.2 — Bounded recovery for partial home status
+
+- Since beta.1, report allowlisted conflict fields and recovery outcomes. Keep recovered gateway data even when a signal remains disputed, and reject unchanged conflicts.
+- Skip recovery after measurement rate limiting. Allow expired manual deadlines to clear on return to schedule.
+- Thanks to @FabioCamin8 for MiGo testing and review of the recovery logic.
+
+- Use `vaillant-netatmo-api-ng==0.7.3` to retain valid readings from partial home status responses and identify conflicting module reachability.
+- Report missing records and previously observed fields without logging identifiers or payloads. Suppress repeated warnings for the same ongoing partial condition.
+- Show unknown thermostat connectivity when duplicate flags disagree. A missing flag can still use the room reading.
+- On MiGo, report normal boiler mode only when every expected thermostat room reports a mode. Home frost guard and a confirmed hot-water-only indication retain priority.
+- Keep the normal polling interval. For eligible gaps or conflicts, allow one bounded recovery read per affected home per refresh, with a shared deadline and limits on repeated attempts. Never combine snapshots or reuse a previous fault state.
+
 ## 0.4.0 — Heating anticipation and room temperature offset
 
 - Both Vaillant vSMART and Saunier Duval MiGo now appear in the integration name. The HACS and manual domains and existing entity IDs stay unchanged.

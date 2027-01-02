@@ -58,6 +58,9 @@ class Cloud:
         """Start with an idle boiler and every field seen on the tested accounts."""
 
         self.requests = []
+        self.extra_rooms = []
+        self.extra_thermostat = False
+        self.extra_modules = []
         self.status_code = 200
         self.home = {"therm_mode": "schedule", "schedules": [all_week_dhw(True)]}
         self.gateway = {
@@ -111,6 +114,8 @@ class Cloud:
                 "system_mode": "winter",
                 "modules": [module],
             }
+            if self.extra_thermostat:
+                device["modules"].append({**module, "_id": "second"})
             body = {"devices": [device]}
         elif path == "homestatus":
             status_code = self.status_code
@@ -121,8 +126,8 @@ class Cloud:
             body = {
                 "home": {
                     "id": "home",
-                    "rooms": [{"id": "room", **self.room}],
-                    "modules": modules,
+                    "rooms": [{"id": "room", **self.room}, *self.extra_rooms],
+                    "modules": modules + self.extra_modules,
                 }
             }
         response = httpx.Response(status_code, json={"status": "ok", "body": body})
@@ -675,3 +680,79 @@ async def test_battery_state_preserves_raw_value(hass, value):
     assert entity.translation_key == "battery_state"
     assert entity.native_value == value
     await setup.close()
+
+
+async def test_migo_partial_thermostat_rooms(hass):
+    """The expected rooms come from the topology even when a reading disappears."""
+    cloud = Cloud()
+    cloud.home["rooms"] = [
+        {"id": "extra", "module_ids": ["second"]},
+        {"id": "room", "module_ids": [THERMOSTAT]},
+        {"id": "unheated", "module_ids": ["other"]},
+    ]
+    cloud.extra_thermostat = True
+    cloud.extra_rooms = [{"id": "extra", "therm_setpoint_mode": "home"}]
+    setup = await start(hass, cloud, MIGO_PROFILE)
+    mode = setup.get(f"{GATEWAY}_boiler_mode")
+    assert mode.native_value == "normal"
+    cloud.extra_rooms.clear()
+    await setup.coordinator.async_refresh()
+    assert mode.available and mode.native_value is None
+    cloud.room["therm_setpoint_mode"] = "hg"
+    await setup.coordinator.async_refresh()
+    assert mode.native_value == "dhw_only"
+    cloud.home["therm_mode"] = "hg"
+    await setup.coordinator.async_refresh()
+    assert mode.native_value == "frost_guard"
+
+
+async def test_disputed_module_blocks_room_fallback_until_next_refresh(hass):
+    """A conflict is unknown even with a reachable room or no surviving raw fields."""
+    cloud = Cloud()
+    setup = await start(hass, cloud)
+    entity = setup.get(f"{THERMOSTAT}_reachable")
+    assert entity.is_on is True
+    data = setup.coordinator.data
+    data.reachability_conflicts.add(THERMOSTAT)
+    del data.module_records[THERMOSTAT]
+    assert entity.available and entity.is_on is None
+    del data.room_records[THERMOSTAT]
+    assert entity.available and entity.is_on is None
+    del cloud.thermostat["reachable"]
+    await setup.coordinator.async_refresh()
+    assert entity.is_on is True
+    cloud.thermostat["reachable"] = False
+    await setup.coordinator.async_refresh()
+    assert entity.is_on is False
+
+
+async def test_partial_snapshot_parser_with_migo(hass, caplog):
+    """Check disputed flags and incomplete MiGo rooms through the real parser."""
+    cloud = Cloud()
+    cloud.extra_thermostat = True
+    cloud.home["rooms"] = [
+        {"id": "room", "module_ids": [THERMOSTAT]},
+        {"id": "extra", "module_ids": ["second"]},
+    ]
+    extra = {"id": "extra", "therm_setpoint_mode": "hg"}
+    cloud.extra_rooms = [extra]
+    setup = await start(hass, cloud, MIGO_PROFILE)
+    mode = setup.get(f"{GATEWAY}_boiler_mode")
+    connectivity = setup.get(f"{THERMOSTAT}_reachable")
+    assert mode.native_value == "dhw_only"
+    cloud.extra_modules = [{"id": THERMOSTAT, **cloud.thermostat, "reachable": False}]
+    for rooms in ([{**extra, "reachable": "false"}],
+                  [extra, {**extra, "therm_setpoint_mode": "home"}]):
+        cloud.extra_rooms = rooms
+        await setup.coordinator.async_refresh()
+        assert mode.available and mode.native_value is None
+        assert connectivity.available and connectivity.is_on is None
+    partial = [msg for msg in caplog.messages if msg.startswith("Vaillant homestatus partial:")]
+    assert sum("conflicting_thermostat_reachability" in msg for msg in partial) == 1
+    if hasattr(setup.coordinator._client, "async_get_home_status_snapshot_once"):
+        assert any("homestatus recovery [" in msg and "disputed_reachable" in msg
+                   and "no improvement" in msg for msg in caplog.messages)
+    cloud.extra_modules.clear()
+    cloud.extra_rooms = [extra]
+    await setup.coordinator.async_refresh()
+    assert connectivity.is_on is True and mode.native_value == "dhw_only"

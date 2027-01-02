@@ -13,7 +13,9 @@ def test_boiler_mode_from_home_and_room_modes():
     assert derive_boiler_mode("hg", ["hg"]) == "frost_guard"
     assert derive_boiler_mode("hg", []) == "frost_guard"
     assert derive_boiler_mode("schedule", ["home", "hg"]) == "dhw_only"
-    assert derive_boiler_mode("schedule", ["manual", None]) == "normal"
+    assert derive_boiler_mode("schedule", ["manual", None]) is None
+    assert derive_boiler_mode("schedule", [None, "hg"]) == "dhw_only"
+    assert derive_boiler_mode("schedule", ["manual", "home"]) == "normal"
     assert derive_boiler_mode("away", ["away"]) == "normal"
 
 
