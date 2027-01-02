@@ -1,8 +1,10 @@
 """Vaillant vSMART entity classes."""
 import asyncio
+import time
 from collections.abc import Awaitable, Callable
 from datetime import timedelta, datetime
 import logging
+from inspect import iscoroutinefunction
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -23,11 +25,14 @@ from vaillant_netatmo_api_ng import (
     NonRetryableException,
     Program,
     ThermostatClient,
+    RequestBackoffException,
     RequestUnauthorizedException,
     MeasurementScale,
     MeasurementItem,
     MeasurementType,
 )
+
+from vaillant_netatmo_api_ng.homestatus import InvalidHomeStatusResponse
 
 from .const import DOMAIN, SUPPORTED_ENERGY_MEASUREMENT_TYPES, SUPPORTED_DURATION_MEASUREMENT_TYPES
 from .devices import gateway_device_info, module_device_info
@@ -55,6 +60,148 @@ UNKNOWN_PLACEMENT_ERROR = (
 )
 
 _LOGGER: logging.Logger = logging.getLogger(__package__)
+
+
+# Only predefined messages may enter the log. Never format the response or an ID.
+_SAFE_REASONS = {
+    "Home status request was not successful", "Missing home status body",
+    "Missing home status home object", "Home status does not match requested home",
+    "Missing home status rooms list", "Invalid room record", "Room record has no valid ID",
+    "Invalid room reachability", "Conflicting duplicate room records",
+    "Invalid temperature type", "Non-finite temperature",
+}
+_SAFE_DIAGNOSTICS = {
+    "invalid_room_reading", "missing_room_list", "missing_module_list",
+    "invalid_room_record", "invalid_module_record",
+    "conflicting_room_records", "conflicting_module_records",
+}
+
+
+def _snapshot_problems(
+    home, devices, snapshot: HomeStatus, supported: set[tuple[str, str]]
+) -> set[str]:
+    """Compare only modules assigned to this home, without logging their IDs."""
+    problems = _SAFE_DIAGNOSTICS.intersection(getattr(snapshot, "diagnostics", ()))
+    # Remember capabilities only, never previous sensor values.
+    def check(subject_id: str, field: str, valid: bool) -> None:
+        key = (subject_id, field)
+        if valid:
+            supported.add(key)
+        elif key in supported:
+            problems.add(f"missing_{field}")
+
+    conflicts = getattr(snapshot, "reachability_conflicts", ())
+    placed = {mid for room in home.rooms for mid in room.module_ids}
+    room_records = resolve_room_records([home], {home.id: snapshot})
+    for device in devices:
+        for module in device.modules:
+            if getattr(module, "type", None) != "NAThermVaillant" or module.id not in placed:
+                continue
+            if device.id not in snapshot.module_records:
+                problems.add("missing_gateway_record")
+            else:
+                gateway = snapshot.module_records[device.id]
+                check(device.id, "boiler_error", isinstance(gateway.get("boiler_error"), list))
+                check(device.id, "ebus_error", isinstance(gateway.get("ebus_error"), bool))
+            if module.id in conflicts:
+                problems.add("conflicting_thermostat_reachability")
+                if module.id not in snapshot.module_records:
+                    continue
+            if module.id not in snapshot.module_records:
+                problems.add("missing_thermostat_record")
+                continue
+            thermostat = snapshot.module_records[module.id]
+            battery = thermostat.get("battery_state")
+            check(module.id, "battery_state", type(battery) is int or
+                  (isinstance(battery, str) and bool(battery)))
+            if module.id in conflicts:
+                continue
+            # Mirror the binary sensor's room fallback.
+            check(
+                module.id, "thermostat_reachability",
+                isinstance(thermostat.get("reachable"), bool)
+                or isinstance(room_records.get(module.id, {}).get("reachable"), bool),
+            )
+    return problems
+
+
+_RECOVERY_DELAY = 5.0
+_REFRESH_BUDGET = 9.0
+_RECOVERABLE = {
+    "missing_gateway_record", "missing_thermostat_record", "missing_module_list",
+    "missing_room_list",
+    "conflicting_thermostat_reachability",
+}
+
+
+_READINGS = {
+    "wifi_strength", "rf_strength", "water_pressure", "boiler_error", "ebus_error",
+    "battery_state", "reachable", "boiler_status", "therm_measured_temperature",
+    "therm_setpoint_temperature", "therm_setpoint_mode", "therm_setpoint_end_time",
+    "humidity", "heating_power_request",
+}
+
+
+def _disputed_readings(snapshot):
+    return {item for item in getattr(snapshot, "disputed_fields", ()) if item[2] in _READINGS}
+
+
+def _diagnose(home, devices, snapshot, supported):
+    """Return log-safe categories and eligible retry reasons separately."""
+    issues = _snapshot_problems(home, devices, snapshot, supported)
+    reasons = issues & _RECOVERABLE
+    for _, _, field in getattr(snapshot, "disputed_fields", ()):
+        if field in _READINGS or field == "battery_percent":
+            issues.add(f"disputed_{field}")
+            if field in _READINGS:
+                reasons.add(f"disputed_{field}")
+    return issues, reasons
+
+
+def _expired(first, second, key):
+    """Only allow loss of a past deadline on an explicit return to schedule."""
+    before, after = first.rooms.get(key), second.rooms.get(key)
+    return (before is not None and after is not None
+            and before.setpoint_mode == "manual" and after.setpoint_mode == "home"
+            and after.setpoint_end_time is None and before.setpoint_end_time is not None
+            and 0 < before.setpoint_end_time <= time.time())
+
+
+def _improved(first, second, reasons, remaining):
+    """Require a resolved gap or a restored reading, not just a missing diagnostic."""
+    if reasons <= remaining:
+        return False
+    if first is None or reasons & _RECOVERABLE:
+        return True
+    for kind, key, name in _disputed_readings(first) - _disputed_readings(second):
+        records = second.room_records if kind == "room" else second.module_records
+        if records.get(key, {}).get(name) is not None:
+            return True
+    return False
+
+
+def _preserves_readings(first: HomeStatus, second: HomeStatus) -> bool:
+    """Never trade existing readings for a lower diagnostic count."""
+    if not first.boiler_statuses.keys() <= second.boiler_statuses.keys():
+        return False
+    for old, new in ((first.module_records, second.module_records),
+                     (first.room_records, second.room_records)):
+        for key, fields in old.items():
+            if key not in new:
+                return False
+            expired = old is first.room_records and _expired(first, second, key)
+            if any(value is not None and new[key].get(name) is None
+                   and not (expired and name == "therm_setpoint_end_time")
+                   for name, value in fields.items()):
+                return False
+    for key, room in first.rooms.items():
+        if key not in second.rooms or any(
+            value is not None and getattr(second.rooms[key], name) is None
+            and not (name == "setpoint_end_time" and _expired(first, second, key))
+            for name, value in vars(room).items()
+        ):
+            return False
+    return True
 
 
 class VaillantData:
@@ -89,6 +236,10 @@ class VaillantData:
         # homestatus by home ID; a home whose read failed at this refresh is absent.
         self.home_statuses = home_statuses if home_statuses is not None else {}
         # Raw homestatus records by module ID (room_records: the module's room).
+        self.reachability_conflicts = {
+            mid for snapshot in self.home_statuses.values()
+            for mid in getattr(snapshot, "reachability_conflicts", ())
+        }
         self.module_records = resolve_module_records(self.home_statuses)
         self.room_records = resolve_room_records(homes, self.home_statuses)
         # Settings by home ID. async_change_setting replaces them between refreshes.
@@ -104,6 +255,9 @@ class VaillantCoordinator(DataUpdateCoordinator[VaillantData]):
     def __init__(self, hass: HomeAssistant, client: ThermostatClient) -> None:
         """Initialize."""
 
+        self._attempted: dict[str, set[str]] = {}
+        self._partial_status: dict[str, set[str]] = {}
+        self._supported_fields: dict[str, set[tuple[str, str]]] = {}
         super().__init__(
             hass,
             _LOGGER,
@@ -123,6 +277,7 @@ class VaillantCoordinator(DataUpdateCoordinator[VaillantData]):
         so entities can quickly look up their data.
         """
 
+        deadline = asyncio.get_running_loop().time() + _REFRESH_BUDGET
         settings_reads = self._settings_reads
         try:
             homes = await self._client.async_get_homes_data()
@@ -130,23 +285,76 @@ class VaillantCoordinator(DataUpdateCoordinator[VaillantData]):
 
             # Homestatus is optional: failure must not affect boiler controls
             # or other entities. Legacy temperatures and boiler states remain fallback.
+            candidates = {}
+            allow_recovery = True
+            partial_status = {}
             home_statuses = {}
-            statuses_by_home = {}
-            boiler_statuses_by_home = {}
             for home in homes:
                 if not home.id or not any(room.module_ids for room in home.rooms):
                     continue
                 try:
                     snapshot = await self._client.async_get_home_status_snapshot(home.id)
-                    home_statuses[home.id] = snapshot
-                    statuses_by_home[home.id] = snapshot.rooms
-                    boiler_statuses_by_home[home.id] = snapshot.boiler_statuses
-                except (ApiException, ValueError) as ex:
-                    # Do not log exception bodies; they may include account IDs.
-                    _LOGGER.warning(
-                        "Vaillant homestatus unavailable (%s); using legacy temperatures and boiler states",
-                        type(ex).__name__,
+                    problems, reasons = _diagnose(
+                        home, devices, snapshot, self._supported_fields.setdefault(home.id, set())
                     )
+                    if not reasons:
+                        self._attempted.pop(home.id, None)
+                    else:
+                        candidates[home.id] = (home, reasons)
+                    if problems:
+                        partial_status[home.id] = problems
+                        new = problems.difference(self._partial_status.get(home.id, ()))
+                        if new:
+                            _LOGGER.warning("Vaillant homestatus partial: %s", ", ".join(sorted(new)))
+                    home_statuses[home.id] = snapshot
+                except (ApiException, ValueError) as ex:
+                    if isinstance(ex, NonRetryableException):
+                        allow_recovery = False
+                    reason = type(ex).__name__
+                    if isinstance(ex, InvalidHomeStatusResponse) and str(ex) in _SAFE_REASONS:
+                        reason += f": {ex}"
+                        if str(ex) != "Home status request was not successful":
+                            candidates[home.id] = (home, {"rejected_snapshot"})
+                    _LOGGER.warning(
+                        "Vaillant homestatus unavailable (%s); legacy fallback available",
+                        reason,
+                    )
+            date_begin = datetime.now() - timedelta(days=1)
+            measurements = {}
+            for device in devices:
+                for module in device.modules:
+                    for measurement_type in (
+                        SUPPORTED_ENERGY_MEASUREMENT_TYPES
+                        + SUPPORTED_DURATION_MEASUREMENT_TYPES
+                    ):
+                        try:
+                            measurements[(device.id, module.id, measurement_type)] = (
+                                await self._client.async_get_measure(
+                                    device.id,
+                                    module.id,
+                                    measurement_type,
+                                    MeasurementScale.DAY,
+                                    date_begin,
+                                )
+                            )
+                        except RequestUnauthorizedException:
+                            raise
+                        except ApiException as ex:
+                            if isinstance(ex, RequestBackoffException):
+                                allow_recovery = False
+                            _LOGGER.warning(
+                                "Unable to fetch %s measurements (%s)",
+                                measurement_type,
+                                type(ex).__name__,
+                            )
+                            measurements[(device.id, module.id, measurement_type)] = []
+
+            self._attempted = {h.id: self._attempted[h.id] for h in homes if h.id in self._attempted}
+            if allow_recovery:
+                await self._recover_status(candidates, devices, home_statuses, partial_status, deadline)
+            statuses_by_home = {key: value.rooms for key, value in home_statuses.items()}
+            boiler_statuses_by_home = {key: value.boiler_statuses for key, value in home_statuses.items()}
+            self._partial_status = partial_status
             room_temperatures = resolve_room_temperatures(
                 homes, devices, statuses_by_home
             )
@@ -205,35 +413,6 @@ class VaillantCoordinator(DataUpdateCoordinator[VaillantData]):
                         )
                         thermostat_index += 1
 
-            date_begin = datetime.now() - timedelta(days=1)
-            measurements = {}
-            for device in devices:
-                for module in device.modules:
-                    for measurement_type in (
-                        SUPPORTED_ENERGY_MEASUREMENT_TYPES
-                        + SUPPORTED_DURATION_MEASUREMENT_TYPES
-                    ):
-                        try:
-                            measurements[(device.id, module.id, measurement_type)] = (
-                                await self._client.async_get_measure(
-                                    device.id,
-                                    module.id,
-                                    measurement_type,
-                                    MeasurementScale.DAY,
-                                    date_begin,
-                                )
-                            )
-                        except RequestUnauthorizedException:
-                            raise
-                        except ApiException as ex:
-                            _LOGGER.warning(
-                                "Unable to fetch %s measurements for module %s: %s",
-                                measurement_type,
-                                module.id,
-                                ex,
-                            )
-                            measurements[(device.id, module.id, measurement_type)] = []
-
             return VaillantData(
                 self._client, homes, devices, measurements, room_temperatures,
                 boiler_statuses, room_setpoints, home_statuses,
@@ -246,6 +425,63 @@ class VaillantCoordinator(DataUpdateCoordinator[VaillantData]):
         except ApiException as ex:
             _LOGGER.exception(ex)
             raise UpdateFailed(f"Error communicating with API: {ex}") from ex
+
+    async def _recover_status(self, candidates, devices, snapshots, partial, deadline):
+        """Share one delay and a hard refresh deadline across eligible homes."""
+        read = getattr(self._client, "async_get_home_status_snapshot_once", None)
+        if not candidates or not iscoroutinefunction(read):
+            return
+        loop = asyncio.get_running_loop()
+        if deadline - loop.time() < _RECOVERY_DELAY + 0.5:
+            return
+        # Remember each attempted reason until a poll has no recoverable issue.
+        # Alternating conflicts cannot keep replaying. Reserve capacity for a gap.
+        pending = {}
+        for key, (home, reasons) in candidates.items():
+            tried = self._attempted.get(key, set())
+            fresh = reasons - tried
+            if fresh and (fresh & (_RECOVERABLE | {"rejected_snapshot"})
+                          or len(tried) < 2):
+                pending[key] = (home, reasons)
+        if not pending:
+            return
+        await asyncio.sleep(_RECOVERY_DELAY)
+        for key in sorted(pending):
+            if deadline - loop.time() < 0.5:
+                break
+            home, reasons = pending[key]
+            label = ", ".join(sorted(reasons))
+            self._attempted.setdefault(key, set()).update(reasons)
+            try:
+                async with asyncio.timeout_at(deadline):
+                    second = await read(key)
+                supported = self._supported_fields.get(key, set()).copy()
+                issues, remaining = _diagnose(home, devices, second, supported)
+                first = snapshots.get(key)
+                if (
+                    issues & _RECOVERABLE
+                    or not _improved(first, second, reasons, remaining)
+                    or (first is not None and not _preserves_readings(first, second))
+                ):
+                    _LOGGER.warning("Vaillant homestatus recovery [%s]: no improvement", label)
+                    continue
+                snapshots[key] = second
+                self._supported_fields[key] = supported
+                if issues:
+                    partial[key] = issues
+                else:
+                    partial.pop(key, None)
+                if not remaining:
+                    self._attempted.pop(key, None)
+                _LOGGER.warning(
+                    "Vaillant homestatus recovery [%s]: recovered; remaining=%s",
+                    label, ", ".join(sorted(issues)) or "none",
+                )
+            except NonRetryableException as ex:
+                _LOGGER.warning("Vaillant homestatus recovery [%s] stopped (%s)", label, type(ex).__name__)
+                break
+            except (ApiException, ValueError, TimeoutError) as ex:
+                _LOGGER.warning("Vaillant homestatus recovery [%s] failed (%s)", label, type(ex).__name__)
 
     async def async_change_setting(
         self,
