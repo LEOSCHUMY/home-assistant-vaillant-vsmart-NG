@@ -167,12 +167,21 @@ def _expired(first, second, key):
             and 0 < before.setpoint_end_time <= time.time())
 
 
+def _improved(first, second, reasons, remaining):
+    """Require a resolved gap or a restored reading, not just a missing diagnostic."""
+    if reasons <= remaining:
+        return False
+    if first is None or reasons & _RECOVERABLE:
+        return True
+    for kind, key, name in _disputed_readings(first) - _disputed_readings(second):
+        records = second.room_records if kind == "room" else second.module_records
+        if records.get(key, {}).get(name) is not None:
+            return True
+    return False
+
+
 def _preserves_readings(first: HomeStatus, second: HomeStatus) -> bool:
     """Never trade existing readings for a lower diagnostic count."""
-    for kind, key, name in _disputed_readings(first):
-        records = second.room_records if kind == "room" else second.module_records
-        if records.get(key, {}).get(name) is None:
-            return False
     if not first.boiler_statuses.keys() <= second.boiler_statuses.keys():
         return False
     for old, new in ((first.module_records, second.module_records),
@@ -449,8 +458,10 @@ class VaillantCoordinator(DataUpdateCoordinator[VaillantData]):
                 supported = self._supported_fields.get(key, set()).copy()
                 issues, remaining = _diagnose(home, devices, second, supported)
                 first = snapshots.get(key)
-                if issues & _RECOVERABLE or (
-                    first is not None and not _preserves_readings(first, second)
+                if (
+                    issues & _RECOVERABLE
+                    or not _improved(first, second, reasons, remaining)
+                    or (first is not None and not _preserves_readings(first, second))
                 ):
                     _LOGGER.warning("Vaillant homestatus recovery [%s]: no improvement", label)
                     continue

@@ -389,3 +389,28 @@ def test_only_expired_manual_deadline_may_disappear(monkeypatch, end, mode, acce
                         {"r": {"therm_setpoint_end_time": end}})
     after = HomeStatus({"r": RoomStatus("r", 20, 19, True, mode, None)}, {}, {"r": {}})
     assert _preserves_readings(before, after) is accept
+
+
+@pytest.mark.parametrize("case", ["gateway", "unchanged", "omitted", "resolved"])
+async def test_mixed_gap_and_signal_recovery(hass, monkeypatch, caplog, case):
+    """Retain a restored gateway even with disputed RF, without false recoveries."""
+    first = _conflict("rf_strength")
+    second = _conflict("rf_strength")
+    if case == "gateway":
+        del first.module_records["device"]
+        second.module_records["device"] = {"water_pressure": 1.4, "ebus_error": False}
+    if case in {"omitted", "resolved"}:
+        second.disputed_fields = set()
+        second.diagnostics = ()
+    if case == "resolved":
+        second.module_records["PRIVATE-ID"] = {"rf_strength": 0}
+    coordinator, _ = _recovery_client(hass, monkeypatch, [first], [second])
+    data = await coordinator._update_method()
+    accepted = case in {"gateway", "resolved"}
+    assert data.home_statuses["home"] is (second if accepted else first)
+    assert ("no improvement" in caplog.text) is not accepted
+    if case == "gateway":
+        assert data.module_records["device"]["water_pressure"] == 1.4
+        assert data.module_records["device"]["ebus_error"] is False
+        assert "disputed_rf_strength" in coordinator._partial_status["home"]
+        assert "missing_gateway_record" not in coordinator._partial_status["home"]
