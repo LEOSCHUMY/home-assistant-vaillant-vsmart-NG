@@ -1,6 +1,10 @@
 # Changelog — Vaillant vSMART & MiGo NG
 
-## Unreleased
+## 0.4.1-beta.2 — Bounded recovery for partial home status
+
+- Since beta.1, report allowlisted conflict fields and recovery outcomes. Keep recovered gateway data even when a signal remains disputed, and reject unchanged conflicts.
+- Skip recovery after measurement rate limiting. Allow expired manual deadlines to clear on return to schedule.
+- Thanks to @FabioCamin8 for MiGo testing and review of the recovery logic.
 
 - Use `vaillant-netatmo-api-ng==0.7.3` to retain valid readings from partial home status responses and identify conflicting module reachability.
 - Report missing records and previously observed fields without logging identifiers or payloads. Suppress repeated warnings for the same ongoing partial condition.

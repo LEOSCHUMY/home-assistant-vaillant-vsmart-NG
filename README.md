@@ -28,6 +28,24 @@ This community project builds on the original integration by Mislav Mandarić.
 
 It uses the Vaillant cloud's `homestatus` endpoint to improve the synchronization of room temperature, target temperature, operating mode and heating activity, with a legacy fallback when needed.
 
+## 0.4.1-beta.2 field test
+
+This beta uses the published API 0.7.3. Normal polling stays unchanged. After
+eligible gaps or conflicts, the integration can make one extra read per affected
+home in a refresh. It waits five seconds and limits the request to two seconds
+within the refresh budget. A recovered gateway can restore pressure and fault
+indicators even while a signal remains disputed.
+
+After installing the beta, restart Home Assistant and check the existing entities.
+Monitor normal use for 48 hours without forced refreshes. Compare History with
+`homestatus partial` and `homestatus recovery` messages. Record any remaining
+unknown or unavailable readings, especially pressure, RF and Wi-Fi, and the time
+until they recover. A partial warning can occur even if recovery succeeds.
+
+Please share timestamps with time zone, sanitized warning categories and recovery
+outcomes in [#58](https://github.com/LEOSCHUMY/home-assistant-vaillant-vsmart-NG/issues/58).
+Remove identifiers and private details. See the [recovery guide](docs/MIGO.md#optional-recovery-with-api-073).
+
 ## Features
 
 | Platform | Functionality |
